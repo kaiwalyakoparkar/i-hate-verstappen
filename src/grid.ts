@@ -3,7 +3,7 @@ import { team as papaya } from "./brand/index.ts";
 function constructorTeam(name: string, color: number) {
   return { name, color, css: "#" + color.toString(16).padStart(6, "0") };
 }
-const teams = {
+export const teams = {
   papaya: constructorTeam(papaya, 0xff7603),
   mistral: constructorTeam("Mistral", 0x4895ff),
   astral: constructorTeam("Astral", 0xb083ff),

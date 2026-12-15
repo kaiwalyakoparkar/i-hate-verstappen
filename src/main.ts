@@ -3,12 +3,21 @@ import { mountGarage } from "./garage";
 import { telemetry } from "./telemetry";
 import { armLights, lights } from "./start";
 import { mountPicker } from "./picker";
-import { botColors, botEntries } from "./grid";
+import { botColors, botEntries, playerEntry, teams } from "./grid";
+import * as net from "./online";
 import { venue } from "./courses";
 import { Timing } from "./timing";
 import { trails, clearTrails } from "./trails";
 import { RaceAudio } from "./audio";
-import { Car, dt, clamp, defaults, raceGap, resolveContact } from "./sim";
+import {
+  Car,
+  dt,
+  clamp,
+  defaults,
+  raceGap,
+  resolveContact,
+  wrapAngle,
+} from "./sim";
 import {
   L,
   mod,
@@ -52,6 +61,7 @@ const opt = {
   split: false,
   laps: 3,
   pace: 1,
+  online: false,
   ...read("sanWeekend", read("papayaWeekend", {})),
 };
 // Discard deprecated switches when loading a pre-rename setup.
@@ -69,6 +79,7 @@ for (const k of Object.keys(opt))
       "split",
       "laps",
       "pace",
+      "online",
       ...Object.keys(defaults),
     ].includes(k)
   )
@@ -90,8 +101,10 @@ document.querySelector("main")!.innerHTML = `
 <h1>SAN <em>GP</em></h1>
 <div class="tag"><b>27</b> MORRIS　<i></i>　${team.toUpperCase()}</div>
 <button id="venue"><svg id="outline" viewBox="0 0 96 66"></svg><small>SELECT CIRCUIT　⌄</small><br>${venue.gp}<div>${venue.name} · ${(L / 1000).toFixed(2)} km</div></button>
-<div class="pair" id="formats"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
+<div class="pair" id="formats"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button><button id="online">Online</button></div>
 <div class="pair" id="conditions"><button id="sky"></button><button id="rain"></button><button id="laps"></button></div>
+<div class="pair" id="netRow"><input id="roomCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code"><button id="join">Join room</button></div>
+<div id="netMsg" role="status" aria-live="polite"></div>
 <div id="duo">Morris · WASD　 /　 Hale · Arrows<br>First teammate across the line wins.</div>
 <div class="pair"><button id="go">Drive <span>↗</span></button><button id="garage">Garage</button><button id="settings">Settings</button></div>
 <div id="record"></div>
@@ -116,7 +129,8 @@ ${Object.keys(labels)
 <div id="notice"></div><div id="dash"></div><div id="pedals"></div><div id="touch"><div><button id="left">◀</button><button id="right">▶</button></div><div><button id="stop">BRK</button><button id="gas">GO</button></div></div>
 <div id="hint">W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE &nbsp; BOOST　 C &nbsp; CAMERA　 ESC &nbsp; PAUSE</div></section>
 <dialog id="break"><h2 id="result"></h2><div id="raceCard"></div><div id="podium"></div><button id="resume">Resume</button><button id="chart">Timing chart</button><button id="restart">Restart</button><button id="stint">Telemetry</button><button id="home">Menu</button></dialog>`;
-const player = car(),
+let player = car();
+const homeCar = player,
   ghost = car(0x99eaff, true);
 ghost.traverse((o: any) => {
   if (o.material) {
@@ -124,7 +138,18 @@ ghost.traverse((o: any) => {
     o.material.opacity = 0.32;
   }
 });
-let bots = Array.from({ length: 19 }, (_, i) => ({
+type Rival = {
+  g: any;
+  braking: boolean;
+  lateralSpeed: number;
+  s: number;
+  d: number;
+  v: number;
+  yaw?: number;
+  id?: string;
+  css?: string;
+};
+const aiBots: Rival[] = Array.from({ length: 19 }, (_, i) => ({
   g: car(botColors[i], true),
   braking: false,
   lateralSpeed: 0,
@@ -132,16 +157,22 @@ let bots = Array.from({ length: 19 }, (_, i) => ({
   d: 0,
   v: 0,
 }));
+// Online races swap the AI grid for the other players' cars.
+let bots = aiBots,
+  entries: { name: string; team: (typeof teams)[keyof typeof teams] }[] =
+    botEntries;
 const mateIndex = botEntries.findIndex((b) => b.name === "Hale"),
   mate = bots[mateIndex];
+const teamCars = new Map<string, any>(),
+  ownCars = new Map<string, any>();
 let second = new Car(),
   secondValid = true;
-const tags = bots.map((_, i) => {
-  let tag = document.createElement("div");
-  tag.style.borderLeft = "3px solid " + botEntries[i].team.css;
-  $("tags").append(tag);
-  return tag;
-});
+const tags = bots.map(() => $("tags").appendChild(document.createElement("div")));
+const paintTags = () =>
+  tags.forEach(
+    (tag, i) => (tag.style.borderLeft = "3px solid " + entries[i]?.team.css),
+  );
+paintTags();
 let state = "menu",
   p = new Car(),
   speeds = profile(false),
@@ -177,11 +208,17 @@ function refresh() {
   weather(opt.wet, opt.time, opt.quality);
   speeds = profile(opt.wet);
   best = read(key(), null);
-  for (let id of ["solo", "mode", "versus"])
-    $(id).setAttribute(
-      "aria-pressed",
-      String(id === (!opt.race ? "solo" : opt.split ? "versus" : "mode")),
-    );
+  const format = opt.online
+    ? "online"
+    : !opt.race
+      ? "solo"
+      : opt.split
+        ? "versus"
+        : "mode";
+  for (let id of ["solo", "mode", "versus", "online"])
+    $(id).setAttribute("aria-pressed", String(id === format));
+  $("netRow").hidden = !opt.online;
+  $("go").firstChild.textContent = opt.online ? "Create room " : "Drive ";
   $("laps").hidden = !opt.race;
   $("laps").textContent =
     opt.laps + " lap" + (opt.laps === 1 ? "" : "s") + " ⇄";
@@ -192,7 +229,9 @@ function refresh() {
   $("hud").classList.toggle("split", opt.split);
   $("sky").textContent = opt.time + " ⇄";
   $("rain").textContent = opt.wet ? "Rain ⇄" : "Dry ⇄";
-  $("record").textContent = opt.race
+  $("record").textContent = opt.online
+    ? "UP TO 8 DRIVERS　/　OWN DEVICES"
+    : opt.race
     ? opt.split
       ? "2 LOCAL DRIVERS　/　18 AI"
       : "19 AI RIVALS　/　10 TEAMS"
@@ -212,7 +251,8 @@ function refresh() {
     " SPOKES";
   line.visible = false;
   ghost.visible = false;
-  bots.forEach((b) => (b.g.visible = false));
+  for (const b of aiBots) b.g.visible = false;
+  for (const g of teamCars.values()) g.visible = false;
 }
 let board = new Timing(),
   nextSample = 0;
@@ -228,10 +268,12 @@ $("chart").onclick = () => {
 $("back").onclick = () => $("results").close();
 mountGarage(opt, player, refresh, venue.name);
 refresh();
-for (const id of ["solo", "mode", "versus"])
+for (const id of ["solo", "mode", "versus", "online"])
   $(id).onclick = () => {
     opt.race = id !== "solo";
     opt.split = id === "versus";
+    opt.online = id === "online";
+    $("netMsg").textContent = "";
     refresh();
   };
 $("laps").onclick = () => {
@@ -268,9 +310,49 @@ function unlock() {
 }
 $("up").onclick = () => (p.gear = Math.min(8, p.gear + 1));
 $("down").onclick = () => (p.gear = Math.max(1, p.gear - 1));
+let raceGo = 0,
+  pendingGo = false,
+  done = false;
+const seatTeam = (q: net.Seat) => teams[q.team] ?? playerEntry.team;
+// Drive your chosen team's car online; the papaya car everywhere else.
+function useCar(team: string) {
+  const color = (teams as any)[team]?.color ?? playerEntry.team.color;
+  let g = color === playerEntry.team.color ? homeCar : ownCars.get(team);
+  if (!g) ownCars.set(team, (g = car(color)));
+  if (g === player) return;
+  player.visible = false;
+  player = g;
+  player.visible = true;
+  player.userData.fit(opt.tyre, opt.spokes);
+}
 function start() {
   telemetry.reset(opt, venue.name);
-  board = new Timing(opt.laps);
+  const view = opt.online ? net.room.view : null,
+    racers = view ? view.players.filter((q) => q.racing) : [],
+    others = racers.filter((q) => q.id !== net.room.me),
+    me = racers.find((q) => q.id === net.room.me),
+    // Online cars line up abreast on the start line so nobody starts ahead.
+    lane = (id: string) =>
+      (racers.findIndex((q) => q.id === id) - (racers.length - 1) / 2) * 2.4;
+  bots = view
+    ? others.map((q) => {
+        const team = seatTeam(q);
+        let g = teamCars.get(q.team);
+        if (!g) teamCars.set(q.team, (g = car(team.color, true)));
+        return { g, braking: false, lateralSpeed: 0, s: 0, d: 0, v: 0, yaw: 0, id: q.id, css: team.css };
+      })
+    : aiBots;
+  entries = view
+    ? others.map((q) => ({ name: q.name, team: seatTeam(q) }))
+    : botEntries;
+  paintTags();
+  for (const b of aiBots) b.g.visible = false;
+  board = new Timing(
+    opt.laps,
+    entries,
+    me ? { name: me.name, team: seatTeam(me) } : playerEntry,
+  );
+  done = false;
   armLights(opt.sound);
   second = new Car();
   secondValid = true;
@@ -280,16 +362,17 @@ function start() {
   $("up").hidden = $("down").hidden = opt.auto;
   unlock();
   $("break").close();
+  $("lobby").close();
   $("menu").hidden = true;
   $("hud").hidden = false;
   line.visible = opt.line;
   p = new Car();
-  if (opt.race) p.d = 2.6;
+  if (opt.race) p.d = me ? lane(me.id) : 2.6;
   bots.forEach((b, i) => {
-    b.s = (i + 1) * 8;
+    b.s = view ? 0 : (i + 1) * 8;
     b.braking = false;
     b.lateralSpeed = 0;
-    b.d = i % 2 ? 2.6 : -2.6;
+    b.d = view ? lane(b.id!) : i % 2 ? 2.6 : -2.6;
     b.v = 0;
     b.g.visible = opt.race;
   });
@@ -302,7 +385,7 @@ function start() {
   board.sample(0, 0, opt.race ? bots : [], true);
   $("tower").innerHTML = board.tower();
   state = "drive";
-  elapsed = -3;
+  elapsed = view ? (net.serverNow() - view.go) / 1000 : -3;
   lapStart = 0;
   lap = 1;
   frames = [];
@@ -310,7 +393,79 @@ function start() {
   lastLap = "";
   keys.clear();
 }
-$("go").onclick = $("restart").onclick = start;
+function startOnline() {
+  const view = net.room.view,
+    seat = net.room.seat;
+  if (!view || !seat) return;
+  const c = view.config;
+  if (opt.wet !== c.wet) opt.tyre = c.wet ? "Rain" : "Soft";
+  Object.assign(opt, { time: c.time, wet: c.wet, laps: c.laps, race: true, split: false, online: true });
+  useCar(seat.team);
+  net.clearPoses();
+  refresh();
+  start();
+}
+// Back from a race to the room: the lobby dialog sits over the menu.
+function toLobby() {
+  pendingGo = false;
+  state = "menu";
+  audio.pause();
+  $("break").close();
+  $("menu").hidden = false;
+  $("hud").hidden = true;
+  refresh();
+  if (net.room.view) net.showLobby();
+}
+const reasons: Record<string, string> = {
+  notfound: "No room with that code. Check it with your friend.",
+  full: "That room already has 8 drivers.",
+  lost: "Lost the connection to the room.",
+  update: "A newer version of San GP is out. Reload the page to join.",
+  bad: "Couldn't join that room.",
+};
+net.mountOnline({
+  config: () => ({ circuit: venue.id, time: opt.time, wet: opt.wet, laps: opt.laps }),
+  onView(view) {
+    if (!opt.online) {
+      // Arrived through a shared link: switch the menu to online.
+      Object.assign(opt, { online: true, race: true, split: false });
+      refresh();
+    }
+    const seat = net.room.seat;
+    if (view.status === "race" && seat?.racing && view.go !== raceGo) {
+      raceGo = view.go;
+      pendingGo = true;
+    }
+    if (view.status === "lobby" && raceGo) {
+      raceGo = 0;
+      if (state !== "menu" || pendingGo) toLobby();
+    }
+    if (done && $("break").open) $("podium").innerHTML = net.results(view);
+  },
+  onClose(reason) {
+    raceGo = 0;
+    if (state !== "menu" || pendingGo) toLobby();
+    useCar("papaya");
+    refresh();
+    $("netMsg").textContent = reasons[reason] ?? "";
+  },
+});
+$("go").onclick = () => {
+  $("netMsg").textContent = "";
+  if (opt.online) net.openRoom("create");
+  else start();
+};
+$("restart").onclick = start;
+$("roomCode").oninput = () =>
+  ($("roomCode").value = $("roomCode").value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+$("roomCode").onkeydown = (e: KeyboardEvent) => e.key === "Enter" && $("join").click();
+$("join").onclick = () => {
+  const code = $("roomCode").value;
+  $("netMsg").textContent = net.isCode(code)
+    ? ""
+    : "Room codes are 4 letters and numbers, like K7PQ.";
+  if (net.isCode(code)) net.openRoom("join", code);
+};
 function pause(end = false) {
   if (state !== "drive") return;
   state = "pause";
@@ -318,7 +473,17 @@ function pause(end = false) {
     board.sample(elapsed, p.s, opt.race ? bots : [], valid);
   audio.pause();
   keys.clear();
-  $("podium").innerHTML = end
+  if (end && opt.online) {
+    done = true;
+    net.finish(elapsed);
+  }
+  $("restart").hidden = opt.online;
+  $("home").textContent = opt.online ? "Lobby" : "Menu";
+  $("podium").innerHTML = opt.online
+    ? end && net.room.view
+      ? net.results(net.room.view)
+      : ""
+    : end
     ? (opt.split
         ? "<h3>" + (second.s > p.s ? "Hale" : "Morris") + " wins the duel</h3>"
         : "") +
@@ -339,7 +504,9 @@ function pause(end = false) {
         .join("")
     : "";
   $("result").textContent = end
-    ? (opt.split ? (second.s>p.s?"Hale wins · ":"Morris wins · ") : "P" + rank() + " / 20 · ") + fmt(elapsed)
+    ? opt.online
+      ? "Finished · " + fmt(elapsed)
+      : (opt.split ? (second.s>p.s?"Hale wins · ":"Morris wins · ") : "P" + rank() + " / 20 · ") + fmt(elapsed)
     : "Paused";
   telemetry.save(end ? $("result").textContent : undefined);
   $("raceCard").innerHTML = "";
@@ -356,6 +523,7 @@ $("resume").onclick = () => {
   unlock();
 };
 $("home").onclick = () => {
+  if (opt.online && net.room.view) return toLobby();
   state = "menu";
   $("break").close();
   $("menu").hidden = false;
@@ -396,7 +564,8 @@ onkeydown = (e) => {
     e.repeat ||
     $("panel").open ||
     $("results").open ||
-    $("choose").open
+    $("choose").open ||
+    $("lobby").open
   )
     return;
   if (e.code === "Escape") {
@@ -518,7 +687,7 @@ function tick(u: any) {
       const gap = raceGap(b.s - p.s, L);
       if (gap > 0 && gap < 34 && Math.abs(b.d - p.d) < 2)
         draft = Math.max(draft, 1 - gap / 34);
-      if (opt.split && b === mate) continue;
+      if (opt.online || (opt.split && b === mate)) continue;
       let dest =
         Math.abs(gap) < 14
           ? p.d > 0
@@ -547,7 +716,8 @@ function tick(u: any) {
     }
   const i = Math.floor(mod(p.s));
   p.step(u, bends[i], speeds[mod(i + 10)], opt, draft);
-  if (opt.race) {
+  // ponytail: online cars are ghosts, no contact; network contact needs rollback.
+  if (opt.race && !opt.online) {
     for (let j = 0; j < bots.length; j++) {
       const b = bots[j];
       if (b.s >= finish) continue;
@@ -640,7 +810,7 @@ function map() {
   dot((2 * L) / 3, 5, "#52ffc6");
   if (opt.race)
     bots.forEach((b) => {
-      if (b.g.visible) dot(b.s, 4, "#779dff");
+      if (b.g.visible) dot(b.s, 4, b.css ?? "#779dff");
     });
   const [x, y] = onMap(at(p.s, p.d));
   ctx.save();
@@ -705,7 +875,7 @@ function drawTags() {
     el.hidden = false;
     el.style.left = x + "px";
     el.style.top = y + "px";
-    el.textContent = botEntries[i].name + "  " + Math.round(dist) + " m";
+    el.textContent = entries[i].name + "  " + Math.round(dist) + " m";
   });
 }
 function render(t: number, deltaTime: number) {
@@ -763,7 +933,7 @@ function render(t: number, deltaTime: number) {
           b.g,
           b.s,
           b.d,
-          opt.split && b === mate ? second.yaw + second.drift : 0,
+          opt.split && b === mate ? second.yaw + second.drift : (b.yaw ?? 0),
         );
         b.g.userData.setRain(opt.wet, elapsed, b.braking);
       }
@@ -832,7 +1002,7 @@ function render(t: number, deltaTime: number) {
     $("pedals").style.setProperty("--gas", p.gas);
     $("pedals").style.setProperty("--brake", p.brake);
     $("timing").innerHTML =
-      (opt.race ? "P" + rank() + " / 20　" : "") +
+      (opt.race ? "P" + rank() + " / " + (bots.length + 1) + "　" : "") +
       "LAP " +
       Math.min(lap, opt.race ? opt.laps : lap) +
       (opt.race ? " / " + opt.laps : "") +
@@ -899,6 +1069,19 @@ function render(t: number, deltaTime: number) {
       (secondValid ? "" : "   ·   OFF");
   }
 }
+function syncRivals() {
+  const line = opt.laps * L;
+  for (const b of bots) {
+    const r = net.remote(b.id!);
+    b.g.visible = !!r && r.s < line;
+    if (!r) continue;
+    b.s = Math.min(r.s, line);
+    b.d = r.d;
+    b.v = r.v;
+    b.yaw = r.y;
+    b.braking = r.braking;
+  }
+}
 let prev = performance.now(),
   acc = 0,
   count = 0;
@@ -911,7 +1094,19 @@ function loop(t: number) {
     count = 0;
     clock = t;
   }
-  if (state === "drive") {
+  if (pendingGo && net.serverNow() >= raceGo - 3000) {
+    pendingGo = false;
+    startOnline();
+  }
+  if (state === "drive" && opt.online && raceGo) {
+    // Online, the race clock is the relay's clock: every device shares
+    // lights-out, and a hidden tab or pause costs real race time.
+    syncRivals();
+    const target = (net.serverNow() - raceGo) / 1000,
+      u = input();
+    if (target - elapsed > 0.25) elapsed = target - dt;
+    while (elapsed + dt <= target && state === "drive") tick(u);
+  } else if (state === "drive") {
     acc += delta;
     const u = input();
     while (acc >= dt && state === "drive") {
@@ -919,6 +1114,8 @@ function loop(t: number) {
       acc -= dt;
     }
   }
+  if (opt.online && raceGo && !done && state !== "menu")
+    net.sendPose(p.s, p.d, p.v, wrapAngle(p.yaw + p.drift), p.brake > 0.1);
   if (!$("workshop").open && state !== "pause") render(t, delta);
   requestAnimationFrame(loop);
 }

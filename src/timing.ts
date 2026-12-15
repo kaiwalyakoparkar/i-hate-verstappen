@@ -98,12 +98,16 @@ class Driver {
 }
 export class Timing {
   laps: number;
-  constructor(laps = 3) {
+  me: Driver;
+  all: Driver[];
+  rows: Driver[];
+  // Online races pass the other players in place of the AI grid.
+  constructor(laps = 3, rivals = botEntries, self = playerEntry) {
     this.laps = laps;
+    this.me = new Driver(self, -1);
+    this.all = [this.me, ...rivals.map((entry, i) => new Driver(entry, i))];
+    this.rows = [this.me];
   }
-  me = new Driver(playerEntry, -1);
-  all = [this.me, ...botEntries.map((entry, i) => new Driver(entry, i))];
-  rows = [this.me];
   history: number[] = [];
   intervals: number[] = [];
   ahead = "";
@@ -213,7 +217,7 @@ export class Timing {
       .map((v, i) =>
         [
           (i * 600) / Math.max(1, this.history.length - 1),
-          4 + ((v - 1) * 72) / 19,
+          4 + ((v - 1) * 72) / Math.max(1, this.all.length - 1),
         ].join(","),
       )
       .join(" ");

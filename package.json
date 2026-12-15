@@ -6,7 +6,9 @@
     "dev": "vite",
     "build": "vite build --base=./",
     "test": "node --experimental-strip-types --test test.mjs *.test.mjs",
-    "standalone": "node standalone.mjs"
+    "standalone": "node standalone.mjs",
+    "relay": "cd server && npx -y wrangler@4 dev",
+    "relay:deploy": "cd server && npx -y wrangler@4 deploy"
   },
   "dependencies": {
     "three": "0.180.0"

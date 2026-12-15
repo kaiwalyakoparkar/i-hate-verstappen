@@ -609,6 +609,40 @@ th {
   font-size: 13px;
   line-height: 1.6;
 }
+#netRow[hidden] {
+  display: none;
+}
+#netRow input {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 12px;
+  font: 900 18px monospace;
+  letter-spacing: 5px;
+  color: #fff;
+  background: #0b0f16cc;
+  border: 1px solid #ffffff40;
+  border-radius: 5px;
+  user-select: text;
+  touch-action: manipulation;
+}
+#netRow input::placeholder {
+  color: #ffffff55;
+}
+#netRow input:focus-visible {
+  outline: 2px solid #ff962e;
+}
+#netRow button {
+  padding: 12px 4px;
+  font-size: 14px;
+}
+#netMsg {
+  font: 700 12px/1.5 monospace;
+  color: #ffcf70;
+}
+#netMsg:empty {
+  display: none;
+}
 #launch,
 #camName {
   left: 50%;
