@@ -35,7 +35,7 @@ export const RELAY =
   new URLSearchParams(location.search).get("relay") ||
   (local
     ? "ws://" + location.hostname + ":8790"
-    : "wss://sangp-rooms.REPLACE_ME.workers.dev");
+    : "wss://sangp-rooms.kaiwalya.workers.dev");
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const isCode = (s: string) => /^[A-HJ-NP-Z2-9]{4}$/.test(s);
 const randomCode = () =>
