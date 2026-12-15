@@ -36,7 +36,10 @@ function engine(rate: number) {
     windCut = pole(215),
     rumbleCut = pole(74),
     mistCut = pole(4300),
-    dcCut = pole(45);
+    dcCut = pole(45),
+    toneCut = pole(650),
+    hissCut = pole(3500),
+    bodyTune = 2 * Math.sin((Math.PI * 430) / rate);
   function pipe(seconds: number, feedback: number, frequency: number) {
     const ring = new Float32Array(Math.max(2, Math.round(rate * seconds))),
       cut = pole(frequency);
@@ -52,7 +55,7 @@ function engine(rate: number) {
   }
   const left = pipe(0.00267, -0.55, 4600),
     right = pipe(0.00296, -0.54, 4450),
-    collector = pipe(0.00165, 0.42, 5400);
+    collector = pipe(0.0018, 0.42, 5400);
   const airbox = pipe(0.0037, 0.52, 2900),
     reflectionL = pipe(0.0127, 0.26, 3200),
     reflectionR = pipe(0.0173, 0.25, 3500);
@@ -69,6 +72,11 @@ function engine(rate: number) {
     seed = (Math.imul(1664525, seed) + 1013904223) | 0;
     return seed / 2147483648;
   };
+  // Each blowdown is turbulent: the pulse carries its own burst of noise,
+  // and combustion timing scatters by up to 0.2 ms, smearing the top end.
+  const blowdown = (i: number, grit: number) =>
+    i >= 0 && i < impulse.length ? impulse[i] * (1 + grit) : 0;
+  const scatter = () => -Math.round((noise() + 1) * rate * 0.0001);
   const cylinders = [1, 0.8, 0.96, 0.86, 1.02, 0.73];
   let rpm = 3500,
     speed = 0,
@@ -94,6 +102,10 @@ function engine(rate: number) {
     air = 0,
     mist = 0,
     dc = 0,
+    tone = 0,
+    hiss = 0,
+    body = 0,
+    bodyLow = 0,
     impact = 0,
     prevHit = 0,
     grip = 0,
@@ -124,13 +136,14 @@ function engine(rate: number) {
     dc: 0,
     cutoff: 0,
     filter: 0,
+    tone: 0,
     variation: 0,
     bank: 0,
     gain: 0,
     level: 0,
     pan: 0,
     side: 0,
-    pipe: pipe(0.00227 + i * 0.00015, 0.44, 2900),
+    pipe: pipe(0.0029 + i * 0.00015, -0.5, 2900),
   }));
   const fade = ease(0.045);
   function mixRivals(l: Float32Array, r: Float32Array) {
@@ -147,14 +160,14 @@ function engine(rate: number) {
           v.bank = (v.bank + 1) % 6;
           v.amp = cylinders[v.bank] * (0.9 + noise() * 0.23);
           v.variation = noise() * 0.021;
-          v.idx = 0;
+          v.idx = scatter();
         }
-        const pulse =
-          (v.idx < impulse.length ? impulse[v.idx++] * v.amp : 0) +
-          noise() * 0.126;
+        const pulse = blowdown(v.idx++, noise()) * v.amp + noise() * 0.05;
         v.low += (pulse + 0.66 * v.pipe(pulse) - v.low) * v.filter;
-        v.dc += (v.low - v.dc) * dcCut;
-        const x = (v.low - v.dc) * v.level;
+        v.tone += (v.low - v.tone) * toneCut;
+        const voice = v.tone + 0.3 * (v.low - v.tone);
+        v.dc += (voice - v.dc) * dcCut;
+        const x = (voice - v.dc) * v.level;
         l[i] += x * (1 - v.side);
         r[i] += x * (1 + v.side);
       }
@@ -219,7 +232,7 @@ function engine(rate: number) {
       fire += (rpm / (20 * rate)) * (1 + variation + 0.016 * wind);
       if (fire >= 1) {
         fire -= 1;
-        index = 0;
+        index = scatter();
         cylinder = (cylinder + 1) % 6;
         variation = noise() * (0.005 + 0.024 * (1 - load));
         amp =
@@ -231,7 +244,7 @@ function engine(rate: number) {
         if (lift > 0 && noise() > 1 - 0.38 * lift) crackle = 0.67;
         if (load < 0.09 && noise() > 0.55) amp *= 0.23;
       }
-      const pressure = index < impulse.length ? impulse[index++] * amp : 0;
+      const pressure = blowdown(index++, 1.2 * m) * amp;
       const a = left(cylinder % 2 ? pressure : 0),
         b = right(cylinder % 2 ? 0 : pressure);
       const turbulence =
@@ -240,10 +253,18 @@ function engine(rate: number) {
         pressure + 0.63 * (a + b) + turbulence + crackle * (air + 0.27 * n);
       const throat = collector(exhaust);
       const induction = airbox(pressure + 0.33 * air * load);
-      const motor = exhaust + 0.58 * throat + 0.45 * induction;
+      // Tailpipe body resonance, a broad peak under the firing frequency.
+      bodyLow += body * bodyTune;
+      body += (exhaust - bodyLow - 0.6 * body) * bodyTune;
+      const motor = exhaust + 0.58 * throat + 0.45 * induction + 1.1 * body;
       dc += (motor - dc) * dcCut;
       const hot = (motor - dc) * 1.85;
       const engineTone = hot / Math.sqrt(1 + hot * hot);
+      // Exhaust tilt: about -6 dB/octave above the firing frequency, opening
+      // up a little with throttle, then rolling off again over the top.
+      tone += (engineTone - tone) * toneCut;
+      hiss += (engineTone - hiss) * hissCut;
+      const voice = tone + (0.12 + 0.1 * load) * (hiss - tone);
       spool += ((0.22 + 0.78 * load) * rev - spool) * slow;
       turbo += (1100 + spool * 2770 + 60 * air) / rate;
       gears += (rpm * 0.143 + 125 * wind) / rate;
@@ -254,7 +275,7 @@ function engine(rate: number) {
       scrub -= Math.floor(scrub);
       vibration -= Math.floor(vibration);
       const whine =
-        Math.sin(tau * turbo) * spool * 0.024 +
+        Math.sin(tau * turbo) * spool * 0.012 +
         Math.sin(tau * gears) * velocity * (0.052 - 0.027 * load);
       const squeal =
         grip * (0.095 * Math.sin(tau * scrub) * (0.73 + wind) + 0.15 * air);
@@ -277,13 +298,13 @@ function engine(rate: number) {
       crackle *= 1 - fast;
       const stream = velocity * velocity * (wind * 0.59 + air * 0.135);
       const centre =
-        0.46 * engineTone +
+        0.72 * voice +
         whine +
         tyres +
         blast +
         stream +
         lift * 0.54 * (mist - air);
-      const stereo = 0.05 * (a - b) + 0.042 * velocity * (n - m);
+      const stereo = 0.05 * (a - b) + 0.025 * velocity * (n - m);
       const x = centre + stereo + reflectionL(centre) * 0.19,
         y = centre - stereo + reflectionR(centre) * 0.21;
       l[i] = x;
