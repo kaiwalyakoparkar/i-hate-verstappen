@@ -31,9 +31,9 @@ In **Online**, each driver races on their own phone or computer. No account is n
 1. Pick the circuit, time of day, weather and laps, then choose **Create room**. You get a 4-character room code.
 2. Send the code, or use **Copy link** or **Share**. Your friend opens the link, or chooses **Online**, types the code and selects **Join room**.
 3. In the room, each driver sets a name and picks a team colour. Two drivers can't use the same colour. The host can still change the circuit, sky, weather and laps. If the host changes the circuit, everyone's page reloads onto it and keeps its seat.
-4. With at least 2 drivers, the host selects **Start race**. Every device gets the same start lights. Up to 8 drivers can join.
+4. With at least 2 drivers, the host selects **Start race**. Everyone sits on the grid for about five seconds with the lamps dark, then every device gets the same 3–2–1 start lights. Up to 8 drivers can join.
 
-Cars line up side by side on the start line and pass through each other, so nobody can be pushed off. Slipstream still works. Your race time comes from the shared clock, so pausing or switching away from the tab costs real time. Results are ordered by finish time. After the race, choose **Lobby**. The host's **Back to grid** returns everyone for the next race.
+Cars line up side by side on the start line and pass through each other, so nobody can be pushed off. Slipstream still works. Your race time comes from the shared clock, so pausing or switching away from the tab costs real time. When the first driver finishes, everyone still racing sees who won. Results are ordered by finish time, with each driver's gap to the winner. After the race, choose **Lobby**. The host's **Back to grid** returns everyone for the next race.
 
 If a connection drops, the game reconnects by itself and your seat is held for 45 seconds. Online play needs an internet connection, even in the standalone HTML file.
 

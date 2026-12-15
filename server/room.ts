@@ -21,8 +21,9 @@ export const MAX_PLAYERS = 8;
 // A dropped phone, or one reloading onto a new circuit over slow mobile data,
 // gets this long to come back before its seat is freed.
 export const GRACE_MS = 45000;
-// Lights-out is scheduled this far ahead so every device can start the countdown.
-export const START_DELAY_MS = 4500;
+// Lights-out is scheduled this far ahead: about five seconds sitting on the
+// grid with everyone's cars in view, then the three-second countdown.
+export const START_DELAY_MS = 8500;
 
 export type Player = {
   id: string;
