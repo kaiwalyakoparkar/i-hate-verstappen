@@ -1,6 +1,7 @@
 import * as T from "three";
 import { scene } from "./world";
 import type { Car } from "./sim";
+import { AXLE } from "./car";
 
 // One turbulent density map for airborne particles, one striped tyre contact patch.
 function texture(rubber = false) {
@@ -107,7 +108,7 @@ function rubber(p: Car, g: T.Group, stress: number) {
     writing = false;
     return;
   }
-  const axle = p.brake > 0.7 ? 1.68 : -1.68;
+  const axle = p.brake > 0.7 ? AXLE : -AXLE;
   if (writing && front.z !== axle) writing = false;
   front.z = axle;
   for (let i = 0; i < 2; i++) {
@@ -167,7 +168,7 @@ function emit(
   for (let i = 0; i < amount; i++) {
     const part = pool[next++ % capacity],
       side = next % 2 ? 1 : -1;
-    const axle = braking && Math.random() < 0.66 ? 1.68 : -1.68;
+    const axle = braking && Math.random() < 0.66 ? AXLE : -AXLE;
     part.age = 0;
     part.spray = spray;
     part.spin = rand() * 6;

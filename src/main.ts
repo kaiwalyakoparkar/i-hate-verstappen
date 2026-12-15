@@ -156,7 +156,9 @@ ghost.traverse((o: any) => {
     o.material.opacity = 0.32;
   }
 });
+let safeUntil = 0;
 type Rival = {
+  contact?: ReturnType<typeof net.opponent>;
   g: any;
   braking: boolean;
   lateralSpeed: number;
@@ -434,6 +436,7 @@ function startOnline() {
   if (opt.wet !== c.wet) opt.tyre = c.wet ? "Rain" : "Soft";
   Object.assign(opt, { time: c.time, wet: c.wet, laps: c.laps, race: true, split: false, online: true });
   useCar(seat.team);
+  safeUntil = 0;
   net.clearPoses();
   refresh();
   start();
@@ -585,6 +588,7 @@ $("view").onclick = () => {
 };
 $("recover").onclick = () => {
   p.recover();
+  if (opt.online) safeUntil = net.serverNow() + 1200;
   valid = false;
 };
 onblur = () => {
@@ -616,10 +620,7 @@ onkeydown = (e) => {
     second.recover();
     secondValid = false;
   }
-  if (e.code === "KeyR") {
-    p.recover();
-    valid = false;
-  }
+  if (e.code === "KeyR") $("recover").click();
   if (!opt.auto)
     p.gear = clamp(p.gear + +(e.code === "KeyE") - +(e.code === "KeyQ"), 1, 8);
 };
@@ -716,7 +717,7 @@ function tick(u: any) {
   const finish = opt.laps * L;
   if (opt.race)
     for (let [i, b] of bots.entries()) {
-      if (b.s >= finish) continue;
+      if (b.s >= finish || (opt.online && (!b.contact || raceGo + elapsed * 1000 - b.contact.pose.k > 220))) continue;
       const gap = raceGap(b.s - p.s, L);
       if (gap > 0 && gap < 34 && Math.abs(b.d - p.d) < 2)
         draft = Math.max(draft, 1 - gap / 34);
@@ -749,7 +750,12 @@ function tick(u: any) {
     }
   const i = Math.floor(mod(p.s));
   p.step(u, bends[i], speeds[mod(i + 10)], opt, draft);
-  // ponytail: online cars are ghosts, no contact; network contact needs rollback.
+  if (opt.online && p.s < finish) {
+    const now = raceGo + elapsed * 1000;
+    if (now >= safeUntil)
+      for (const b of bots)
+        b.contact?.clash.touch(p, b.contact.pose, now, L, finish);
+  }
   if (opt.race && !opt.online) {
     for (let j = 0; j < bots.length; j++) {
       const b = bots[j];
@@ -955,6 +961,7 @@ function render(t: number, deltaTime: number) {
   if (state === "menu") {
     pose(player, 0, 0);
     player.userData.setRain(opt.wet, t / 1000, false);
+    player.userData.setAero(false, 1);
     player.userData.update?.(0, 0, 1, 3500, 0, 0);
     // Fit the rear three-quarter silhouette to the space beside the
     // controls, or above them in portrait. Preserve the lens angle as
@@ -999,6 +1006,7 @@ function render(t: number, deltaTime: number) {
   } else {
     pose(player, p.s, p.d, p.yaw + p.drift);
     player.userData.setRain(opt.wet, elapsed, p.brake > 0.1);
+    player.userData.setAero(p.straight && p.brake < 0.05 && p.v > 30, deltaTime);
     if (opt.race)
       for (const b of bots) {
         pose(
@@ -1008,6 +1016,10 @@ function render(t: number, deltaTime: number) {
           opt.split && b === mate ? second.yaw + second.drift : (b.yaw ?? 0),
         );
         b.g.userData.setRain(opt.wet, elapsed, b.braking);
+        b.g.userData.setAero(
+          !b.braking && b.v > 30 && Math.abs(bends[Math.floor(mod(b.s))]) < 0.001,
+          deltaTime,
+        );
       }
     let sample =
       !opt.race && best?.frames[Math.floor((elapsed - lapStart) * 25)];
@@ -1022,11 +1034,11 @@ function render(t: number, deltaTime: number) {
       deltaTime,
     );
     const [y, z, focus, fov] = [
-      [1.59, -5.25, 0.14, 53],
-      [1.33, -0.39, 0.69, 71],
-      [0.9, 0.21, 0.82, 77],
+      [1.32, -5.7, 0.3, 46],
+      [1.12, -0.39, 0.6, 71],
+      [0.83, 0.25, 0.75, 77],
       [0.41, 2.34, 0.43, 70],
-      [2.64, -7.45, 0.28, 56],
+      [1.6, -8.5, 0.3, 50],
       [1.26, -4.95, 0.47, 60],
     ][opt.camera];
     const offset = Math.abs(p.d),
@@ -1145,6 +1157,7 @@ function render(t: number, deltaTime: number) {
 function syncRivals() {
   const line = opt.laps * L;
   for (const b of bots) {
+    b.contact = net.opponent(b.id!);
     const r = net.remote(b.id!);
     b.g.visible = !!r && r.s < line;
     if (!r) continue;
@@ -1177,7 +1190,9 @@ function loop(t: number) {
     syncRivals();
     const target = (net.serverNow() - raceGo) / 1000,
       u = input();
-    if (target - elapsed > 0.25) elapsed = target - dt;
+    // Bound catch-up work without reducing slow devices to one 2 ms
+    // physics tick per frame. A paused tab still loses the skipped time.
+    elapsed = Math.max(elapsed, target - 0.25);
     while (elapsed + dt <= target && state === "drive") tick(u);
   } else if (state === "drive") {
     acc += delta;
@@ -1187,8 +1202,8 @@ function loop(t: number) {
       acc -= dt;
     }
   }
-  if (opt.online && raceGo && !done && state !== "menu")
-    net.sendPose(p.s, p.d, p.v, wrapAngle(p.yaw + p.drift), p.brake > 0.1);
+  if (opt.online && raceGo && !done && state === "drive" && net.serverNow() >= safeUntil)
+    net.sendPose(p.s, p.d, p.reverse ? -p.v : p.v, wrapAngle(p.yaw + p.drift), p.brake > 0.1);
   if (!$("workshop").open && state !== "pause") render(t, delta);
   requestAnimationFrame(loop);
 }

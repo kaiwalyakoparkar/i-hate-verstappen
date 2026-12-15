@@ -33,7 +33,7 @@ In **Online**, each driver races on their own phone or computer. No account is n
 3. In the room, each driver sets a name and picks a team colour. Two drivers can't use the same colour. The host can still change the circuit, sky, weather and laps. If the host changes the circuit, everyone's page reloads onto it and keeps its seat.
 4. With at least 2 drivers, the host selects **Start race**. Every device gets the same start lights. Up to 8 drivers can join.
 
-Cars line up side by side on the start line and pass through each other, so nobody can be pushed off. Slipstream still works. Your race time comes from the shared clock, so pausing or switching away from the tab costs real time. Results are ordered by finish time. After the race, choose **Lobby**. The host's **Back to grid** returns everyone for the next race.
+Cars line up side by side. Side contact can push you wide or start a spin. Rear impacts transfer speed and can damage the chasing car’s nose. Slipstream still works. Each device predicts contact locally, so impacts can differ with latency. Stale cars lose contact after 220 ms. Resetting gives you 1.2 seconds to rejoin without contact. Your race time comes from the shared clock, so pausing or switching away from the tab costs real time. Results are ordered by finish time. After the race, choose **Lobby**. The host's **Back to grid** returns everyone for the next race.
 
 If a connection drops, the game reconnects by itself and your seat is held for 45 seconds. Online play needs an internet connection, even in the standalone HTML file.
 
@@ -81,6 +81,8 @@ The smoke suite starts Vite preview on 127.0.0.1 port 4173. It exercises a deskt
 
 - `npm run standalone` writes a self-contained `San GP.html` and `dist/index.html`. Share just the HTML file.
 - `npm run build` generates the hosted Vite site with a service worker. Serve the whole `dist` directory over HTTP or HTTPS. The Pages workflow runs tests and deploys on pushes to main when GitHub Pages uses GitHub Actions.
+
+With Vite running, use `node --experimental-strip-types clash.e2e.mjs` to check a rear impact in Chromium. The test routes WebSocket traffic through an in-memory room and checks the contact warning and outgoing speed.
 
 ### Online room server
 

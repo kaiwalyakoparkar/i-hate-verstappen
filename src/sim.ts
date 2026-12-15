@@ -17,7 +17,7 @@ export const defaults = {
 
 // Game calibration. Slicks trade peak dry adhesion for life; grooved tyres
 // move water but overheat and wear rapidly when the road dries.
-const compounds = {
+export const compounds = {
   Soft: { dry: 1.62, wet: 0.79, wear: 1, target: 95, rolling: 0 },
   Medium: { dry: 1.56, wet: 0.76, wear: 0.73, target: 99, rolling: -0.018 },
   Hard: { dry: 1.49, wet: 0.73, wear: 0.51, target: 104, rolling: -0.032 },
@@ -108,6 +108,7 @@ export class Car {
   damage = 0;
   fuel = 14;
   slip = 0;
+  straight = false;
   step(input: any, k: number, target: number, opt: any, draft = 0) {
     const { v, d } = this,
       wet = opt.wet,
@@ -133,6 +134,7 @@ export class Car {
     );
     this.wheel = ramp(this.wheel, input.turn, input.turn === 0 ? 6 : 3.2);
     let straight = Math.abs(k) < 0.001 && Math.abs(this.wheel) < 0.12;
+    this.straight = straight;
     const front = (opt.frontWing ?? 5) - 5,
       rear = (opt.wing ?? 5) - 5,
       lockSetting = (opt.diff ?? 5) - 5,
@@ -446,7 +448,7 @@ export function resolveContact(a: Body, b: Body, length: number) {
     ay = Math.sin(ha),
     bx = Math.cos(hb),
     by = Math.sin(hb);
-  const half = 2.48,
+  const half = 2.6,
     width = 0.96;
   const cosine = Math.abs(ax * bx + ay * by),
     sine = Math.abs(ay * bx - ax * by);

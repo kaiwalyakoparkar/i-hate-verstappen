@@ -128,7 +128,7 @@ b {
   top: 4%;
   right: 3%;
 }
-#map {
+#gMap {
   top: 23%;
   left: 2%;
   width: min(18vw, 155px);
@@ -201,7 +201,7 @@ i {
   button {
     padding: 11px;
   }
-  #map {
+  #gMap {
     width: 90px;
     top: 33%;
   }
@@ -334,7 +334,7 @@ i {
 .sectors .active {
   border-color: #5feda9;
 }
-#map {
+#gMap {
   top: auto;
   bottom: 7%;
   width: min(15vw, 19vh);
@@ -403,7 +403,7 @@ th {
     top: 28%;
     transform: scale(0.65);
   }
-  #map {
+  #gMap {
     display: none;
   }
 }
@@ -415,7 +415,7 @@ th {
   #tools button {
     padding: 10px 7px;
   }
-  #map {
+  #gMap {
     bottom: 23%;
     width: 22vw;
   }
@@ -549,7 +549,7 @@ article:has(#netRow:not([hidden])) #go {
   color: #f6a951;
 }
 .split #touch,
-.split #map {
+.split #gMap {
   display: none !important;
 }
 #podium p {
@@ -580,169 +580,1067 @@ article:has(#netRow:not([hidden])) #go {
     transform-origin: bottom right;
   }
 }
+/* Garage: a pit-wall engineering screen. Papaya is the draft setup everywhere,
+   slate is the saved setup, and temperature runs blue, green, amber, red. */
 #workshop {
-  width: min(1110px, 96vw);
-  max-height: 95dvh;
-  background: #0a111b;
-  color: #ecf4ff;
-  border: 1px solid #35465c;
-  border-top: 3px solid #ff8319;
-  font: 600 14px Arial;
-  padding: 18px 24px;
+  --g-bg: #0b0d12;
+  --g-panel: #10131a;
+  --g-raise: #171b24;
+  --g-line: #ffffff1a;
+  --g-saved: #8a93a3;
+  --g-good: #50efbf;
+  --g-bad: #ff966c;
+  width: min(1440px, 98vw);
+  height: min(900px, 96dvh);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  background: var(--g-bg);
+  color: var(--ink);
+  border: 1px solid var(--g-line);
+  border-radius: 10px;
+  font: 500 14px/1.4 var(--f-ui);
+  font-variant-numeric: tabular-nums;
   overscroll-behavior: contain;
+  box-shadow: 0 30px 80px #000000b3;
+}
+#workshop[open] {
+  display: flex;
+  flex-direction: column;
 }
 #workshop [hidden] {
-  display: none;
+  display: none !important;
 }
-#workshop span {
-  float: none;
+#workshop section {
+  position: relative;
+  inset: auto;
 }
-#workshop button {
+:where(#workshop) i {
+  position: static;
+  height: auto;
+  background: none;
+}
+#workshop ::selection {
+  background: var(--sel);
+  color: var(--ink);
+}
+#workshop :focus-visible {
+  outline: 2px solid var(--papaya);
+  outline-offset: 2px;
+}
+#workshop p {
   margin: 0;
-  padding: 10px 6px;
-  background: #192638;
-  font-size: 13px;
-  border-color: #35465c;
+  font: inherit;
+  color: var(--ink-2);
+}
+#workshop label {
+  border: 0;
+  padding: 0;
+}
+#workshop h3 {
+  margin: 0;
+  font: 600 15px/1 var(--f-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+#workshop h3 span {
+  margin-left: 6px;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+}
+#workshop button,
+#workshop #printCar {
+  width: auto;
+  margin: 0;
+  padding: 0 14px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--g-raise);
+  color: var(--ink-2);
+  border: 1px solid var(--g-line);
+  border-radius: 6px;
+  font: 600 13px/1 var(--f-ui);
+  text-decoration: none;
+  cursor: pointer;
+  flex: none;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease);
 }
 #workshop button:hover,
-#workshop button[aria-pressed="true"] {
-  border-color: #ff9035;
-  color: #ffae64;
-  background: #31251f;
+#workshop #printCar:hover {
+  background: #202532;
+  color: var(--ink);
 }
-#workshop .grow {
+#workshop .ico {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+#workshop select {
+  min-height: 34px;
+  padding: 0 30px 0 10px;
+  background: var(--g-raise)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c3cad5' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    right 8px center / 14px no-repeat;
+  appearance: none;
+  color: var(--ink);
+  border: 1px solid var(--g-line);
+  border-radius: 6px;
+  font: 600 13px var(--f-ui);
+  flex: none;
+}
+#workshop .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#workshop img:not([src]) {
+  visibility: hidden;
+}
+
+/* Segmented controls */
+#workshop .seg {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  gap: 2px;
+  background: #07080c;
+  border: 1px solid var(--g-line);
+  border-radius: 8px;
+}
+#workshop .seg button {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  border-radius: 5px;
+  color: var(--ink-3);
+}
+#workshop .seg button[aria-pressed="true"] {
+  background: var(--g-raise);
+  color: var(--ink);
+  box-shadow: 0 1px 2px #00000080, inset 0 -2px 0 var(--papaya);
+}
+
+/* Header */
+#workshop .gh {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--g-line);
+  background: linear-gradient(90deg, #ff841d14, transparent 38%);
+}
+#workshop .gh-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#workshop .gh-num {
+  font: italic 900 44px/0.8 var(--f-display);
+  color: var(--papaya);
+}
+#workshop .gh h2 {
+  margin: 0;
+  font: italic 900 30px/0.9 var(--f-display);
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+#workshop .gh-id p {
+  font: 600 13px/1.2 var(--f-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: 3px;
+}
+#workshop #shopConditions {
+  margin-left: auto;
+  font: 600 14px var(--f-display) !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#workshop .gh-close {
+  width: 36px;
+  padding: 0;
+}
+
+/* Layout */
+#workshop #tune {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 340px;
+  grid-template-rows: minmax(0, 1fr) 156px;
+  grid-template-areas: "setup car lap" "trace trace trace";
+  gap: 1px;
+  background: var(--g-line);
+}
+#workshop #analysis {
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+}
+#workshop .gp {
+  min-width: 0;
+  min-height: 0;
+  background: var(--g-panel);
+  padding: 18px 20px;
+}
+#workshop .g-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#workshop .g-good,
+#workshop .good {
+  color: var(--g-good);
+}
+#workshop .bad {
+  color: var(--g-bad);
+}
+
+/* Setup rail */
+#workshop .g-setup {
+  grid-area: setup;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+}
+#workshop .g-setup .seg {
+  display: grid;
+}
+#workshop .g-compound {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+#workshop .g-compound span,
+#workshop .g-slider span,
+#workshop .g-spokes span {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+#tyreDot {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid currentColor;
+  box-shadow: inset 0 0 0 3px #1c1f26;
+  background: #2a2d35;
+}
+#workshop .g-note {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+#workshop .g-sliders {
+  display: grid;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--g-line);
+}
+#workshop .g-slider {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 8px;
+  --saved: 50%;
+}
+#workshop .g-slider output {
+  font: 600 15px/1 var(--f-display);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+#workshop .g-slider output small {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--papaya-ink);
+}
+#workshop .g-slider.changed output {
+  color: var(--papaya);
+}
+#workshop .g-slider::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  left: calc(7px + (100% - 14px) * var(--saved) / 100%);
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  background: var(--g-saved);
+  pointer-events: none;
+  opacity: 0;
+}
+#workshop .g-slider.changed::after {
+  opacity: 1;
+}
+#workshop .g-slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(90deg, var(--papaya) var(--val, 50%), #2a2f3b var(--val, 50%));
+  border-radius: 2px;
+  cursor: pointer;
+}
+#workshop .g-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--g-panel);
+  box-shadow: 0 0 0 1px var(--papaya), 0 2px 4px #0009;
+}
+#workshop .g-slider input::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--g-panel);
+}
+#shopHint {
+  min-height: 36px;
+}
+#workshop .g-actions {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
+}
+#workshop #applySetup {
+  min-height: 42px;
+  background: var(--papaya);
+  border-color: var(--papaya);
+  color: #140c05;
+  font: italic 900 18px/1 var(--f-display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+#workshop #applySetup:hover {
+  background: var(--papaya-hi);
+}
+#workshop #revert {
+  min-height: 42px;
+}
+
+/* Car: the render is the hero and each tyre's gauge sits beside its wheel. */
+#workshop .g-car {
+  grid-area: car;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+  --mod: 208px;
+}
+#workshop .g-car .g-bar {
+  justify-content: space-between;
+}
+#workshop .g-spokes {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 12px;
 }
-#workshop #leaveShop {
-  flex: 0 0 36px;
-}
-#shopConditions {
-  margin-left: auto;
-  color: #a7bace;
-  font: 12px monospace;
-}
-#workshop .gcols {
-  display: grid;
-  grid-template-columns: 1.22fr 1fr;
-  gap: 28px;
-}
-#workshop small {
-  display: block;
-  color: #8edaf9;
-  letter-spacing: 1px;
-  margin: 10px 0;
-}
-#workshop a {
-  margin-left: auto;
-  color: #c3e6ff;
-  white-space: nowrap;
-}
-#workshop #plan {
-  display: block;
-  width: 100%;
-  border: 1px solid #234960;
-  margin-bottom: 16px;
-}
-#workshop label {
-  flex: 1;
-  gap: 6px;
-  font-size: 13px;
-  min-width: 0;
-}
-#workshop select {
-  font-size: 13px;
-}
-#workshop input {
-  width: 44%;
-  margin-left: auto;
-}
-#workshop output {
-  text-align: right;
-  font: 600 13px monospace;
-  color: #ffa652;
-  min-width: 65px;
-}
-#workshop .note {
-  color: #b2c3d5;
-  font: 13px/1.45 Arial;
-  margin: 6px 0 14px;
-}
-#shopHint {
-  min-height: 39px;
-}
-#workshop #applySetup {
-  background: #ff8319;
-  color: #0b0d12;
-  flex: 2;
-  font-weight: 900;
-  padding: 14px;
-}
-#estimates {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-  font: 12px monospace;
-  color: #b2c3d5;
-}
-#estimates > div {
-  background: #131f2e;
-  padding: 10px;
-}
-#estimates > div > div {
-  font: bold 23px Arial;
-  color: white;
-  margin: 3px 0;
-}
-@media (max-width: 830px) {
-  #workshop {
-    padding: 12px;
-  }
-  #workshop .gcols {
-    grid-template-columns: 100%;
-    gap: 4px;
-  }
-  #workshop strong {
-    font-size: 17px;
-  }
-  #workshop .grow {
-    gap: 4px;
-  }
-  #workshop label {
-    font-size: 12px;
-  }
-  #workshop input {
-    width: 36%;
-  }
-  #estimates > div {
-    padding: 6px;
-    font-size: 10px;
-  }
-  #estimates > div > div {
-    font-size: 18px;
-  }
-}
-#workshop #printCar {
-  padding: 9px 12px;
-  background: #ff841d;
-  color: #110e0a;
-  border-radius: 4px;
-  text-decoration: none;
-  font-weight: 800;
+#workshop .g-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 #workshop #printCar:not([href]) {
   display: none;
 }
-#workshop #plan {
+#workshop .g-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+#workshop .g-shot {
+  position: relative;
+  height: min(100cqh, (100cqw - 2 * var(--mod) - 64px) * 7 / 3);
+  aspect-ratio: 600 / 1400;
+}
+#gLivery {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 20px 28px #0008);
+}
+#workshop .g-glow {
+  position: absolute;
+  border-radius: 6px;
+  mix-blend-mode: screen;
+  opacity: 0.85;
+  transition: background 0.4s var(--ease);
+}
+#workshop .g-lead {
+  position: absolute;
+  height: 1px;
+  width: 44px;
+  margin-top: -0.5px;
+  background: #ffffff3d;
+  pointer-events: none;
+}
+#workshop .g-lead::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+#workshop .g-lead.l {
+  right: 96%;
+}
+#workshop .g-lead.l::after {
+  right: -2px;
+}
+#workshop .g-lead.r {
+  left: 96%;
+}
+#workshop .g-lead.r::after {
+  left: -2px;
+}
+#workshop .g-tyre {
+  position: absolute;
+  width: var(--mod);
+  display: grid;
+  gap: 2px;
+}
+#workshop .g-tyre[data-c^="F"] {
+  top: calc(20.5% - 96px);
+}
+#workshop .g-tyre[data-c^="R"] {
+  top: calc(84.8% - 130px);
+}
+#workshop .g-tyre[data-c$="L"] {
+  right: calc(100% + 32px);
+}
+#workshop .g-tyre[data-c$="R"] {
+  left: calc(100% + 32px);
+}
+#workshop .g-tyre header,
+#workshop .g-tyre footer {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+#workshop .g-tyre header b {
+  font: italic 900 20px/1 var(--f-display);
+}
+#workshop .g-tyre header span {
+  flex: 1;
+  font: 600 13px/1 var(--f-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+#workshop .g-tyre header em,
+#workshop .g-brake em {
+  font: normal 600 13px/1 var(--f-display);
+  letter-spacing: 0.03em;
+  color: var(--ink-3);
+}
+#workshop .g-tyre footer {
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+#workshop .g-tyre footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#workshop .g-tyre footer i {
+  width: 12px;
+  height: 2.5px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+#workshop .g-tyre footer svg {
+  width: 13px;
+  height: 13px;
+}
+#workshop .g-life {
+  color: var(--ink);
+}
+#workshop .g-gauge {
+  width: 100%;
   height: auto;
-  aspect-ratio: 1600/1190;
-  user-select: auto;
-  touch-action: pan-y;
+  overflow: visible;
+}
+#workshop .g-gauge .trk,
+#workshop .g-gauge .val {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+#workshop .g-gauge .trk {
+  stroke: #232834;
+}
+#workshop .g-gauge .val {
+  transition: stroke-dasharray 0.45s var(--ease), stroke 0.45s var(--ease);
+}
+#workshop .g-gauge .win {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.7;
+  stroke-width: 2.5;
+}
+#workshop .g-gauge .was {
+  stroke: var(--g-saved);
+  stroke-width: 2;
+}
+#workshop .g-gauge .num {
+  font: italic 900 46px var(--f-display);
+  fill: var(--ink);
+  text-anchor: middle;
+}
+#workshop .g-gauge .u {
+  font: normal 600 13px var(--f-display);
+  fill: var(--ink-3);
+}
+#workshop .g-gauge .sub {
+  font: 600 12px var(--f-ui);
+  fill: var(--ink-3);
+  text-anchor: middle;
+}
+#workshop .g-gauge .sc {
+  font: 600 10px var(--f-display);
+  fill: #7f8796;
+  text-anchor: middle;
+}
+#workshop .g-brake {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#workshop .g-brake svg {
+  width: 56px;
+  height: 46px;
+  overflow: visible;
+}
+#workshop .g-brake .trk,
+#workshop .g-brake .val {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+#workshop .g-brake .trk {
+  stroke: #232834;
+}
+#workshop .g-brake .val {
+  transition: stroke-dasharray 0.45s var(--ease), stroke 0.45s var(--ease);
+}
+#workshop .g-brake div {
+  display: grid;
+  gap: 2px;
+}
+#workshop .g-brake span {
+  font: 600 12px/1 var(--f-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+#workshop .g-brake b {
+  font: italic 900 28px/0.9 var(--f-display);
+}
+#workshop .g-brake b small,
+#workshop .g-life small {
+  margin-left: 3px;
+  font: normal 600 13px var(--f-display);
+  color: var(--ink-3);
+}
+#workshop #plan {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
 }
 #imageStatus {
-  color: #ffbf85;
+  color: var(--papaya-ink);
+  font-size: 13px;
+}
+#imageStatus:empty {
+  display: none;
+}
+
+/* Simulated lap */
+#workshop .g-lap {
+  grid-area: lap;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+}
+#workshop .g-lap > * {
+  flex: none;
+}
+#workshop .g-lap .g-bar {
+  justify-content: space-between;
+}
+#workshop .g-time {
+  display: grid;
+  gap: 6px;
+}
+#gLapTime {
+  font: italic 900 64px/0.9 var(--f-display);
+  letter-spacing: -0.015em;
+}
+#gLapDelta {
+  font: 600 17px/1 var(--f-display);
+  letter-spacing: 0.03em;
+  color: var(--ink-3);
+}
+#gLapDelta.good {
+  color: var(--g-good);
+}
+#gLapDelta.bad {
+  color: var(--g-bad);
+}
+#workshop .g-map {
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 236px;
+}
+#workshop .g-map .disc {
+  fill: #0b0d12;
+  stroke: var(--g-line);
+}
+#workshop .g-map .ms {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.3s var(--ease);
+}
+#workshop .g-map .even {
+  stroke: #4a5262;
+}
+#workshop .g-map .draft {
+  stroke: var(--papaya);
+}
+#workshop .g-map .saved {
+  stroke: var(--g-saved);
+}
+#workshop .g-map .sf {
+  fill: var(--ink);
+}
+#workshop .g-map circle.t {
+  fill: var(--ink);
+  stroke: #0b0d12;
+  stroke-width: 1.5;
+}
+#workshop .g-map text {
+  font: 600 11px var(--f-display);
+  fill: var(--ink-2);
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+#workshop .g-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+#workshop .g-key i {
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  margin-left: 10px;
+}
+#workshop .g-key i:first-child {
+  margin-left: 0;
+}
+#workshop .k-draft {
+  background: var(--papaya);
+}
+#workshop .k-saved {
+  background: var(--g-saved);
+}
+#estimates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--g-line);
+}
+#estimates > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  row-gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--g-line);
+}
+#estimates > div:nth-child(odd) {
+  padding-right: 12px;
+  border-right: 1px solid var(--g-line);
+}
+#estimates > div:nth-child(even) {
+  padding-left: 14px;
+}
+#estimates span {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+#estimates b {
+  font: italic 900 26px/1 var(--f-display);
+}
+#estimates b small {
+  margin-left: 4px;
+  font: normal 600 13px var(--f-display);
+  color: var(--ink-3);
+}
+#estimates em {
+  font: normal 600 13px var(--f-display);
+  letter-spacing: 0.03em;
+  color: var(--ink-3);
+}
+#workshop .g-mix {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+#workshop .g-mix span {
+  display: block;
+  float: none;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+#workshop .g-mix b {
+  font: 700 19px/1.3 var(--f-display);
+}
+
+/* Lap trace strip */
+#workshop .g-trace {
+  grid-area: trace;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
+  padding-top: 14px;
+  padding-bottom: 12px;
+}
+#workshop .g-tk {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+#workshop .g-tk .seg button {
+  padding: 0 9px;
+}
+#workshop .g-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+#workshop .g-legend i {
+  width: 14px;
+  height: 2px;
+  margin-left: 8px;
+}
+#workshop .g-legend i:first-child {
+  margin-left: 0;
+}
+#workshop .g-legend .k-saved {
+  background: repeating-linear-gradient(90deg, var(--g-saved) 0 4px, transparent 4px 7px);
+}
+#workshop .g-readout {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-3);
+}
+#workshop .g-readout b {
+  font: 600 13px var(--f-display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  margin-right: 4px;
+}
+#workshop .g-readout i,
+#workshop .g-readout span {
+  margin-left: 6px;
+}
+#workshop .g-readout i {
+  font-style: normal;
+  color: var(--g-saved);
+}
+#workshop .g-chart {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 16px minmax(0, 1fr) 30px;
+  row-gap: 2px;
+  padding-left: 56px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+#workshop .g-chart:focus-visible {
+  outline-offset: 4px;
+}
+#workshop .g-turns {
+  position: relative;
+}
+#workshop .g-turns span {
+  position: absolute;
+  transform: translateX(-50%);
+  font: 600 11px/16px var(--f-display);
+  color: var(--ink-3);
+}
+#workshop .g-turns .z-Low {
+  color: var(--ink);
+}
+#gTrace,
+#gDelta {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+#workshop .zone.z-High {
+  fill: #ffffff05;
+}
+#workshop .zone.z-Medium {
+  fill: #ffffff0d;
+}
+#workshop .zone.z-Low {
+  fill: #ffffff1a;
+}
+#workshop .band {
+  fill: #50da7824;
+}
+#workshop .ln {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  transition: d 0.45s var(--ease);
+}
+#workshop .ln.saved {
+  stroke: var(--g-saved);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+#workshop .ln.draft,
+#workshop .ln.gap {
+  stroke: var(--papaya);
+}
+#workshop .ln.tyre {
+  stroke-width: 1.6;
+}
+#workshop .gap-fill {
+  fill: #ff841d59;
+  transition: d 0.45s var(--ease);
+}
+#workshop .zero {
+  stroke: var(--line-hi);
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+#workshop .g-chart.flat #gDelta path {
+  opacity: 0;
+}
+#workshop .g-axis,
+#workshop .g-dlabels {
+  position: absolute;
+  left: 0;
+  width: 52px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font: 600 11px var(--f-display);
+  color: var(--ink-3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#workshop .g-axis {
+  top: 18px;
+  bottom: 38px;
+}
+#workshop .g-dlabels {
+  bottom: 0;
+  height: 30px;
+}
+#workshop .g-dlabels span:first-child {
+  color: var(--papaya-ink);
+}
+#workshop .g-dend {
+  position: absolute;
+  right: 0;
+  bottom: 32px;
+  font: 600 13px var(--f-display);
+  letter-spacing: 0.03em;
+}
+#workshop .g-cursor {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  width: 1px;
+  margin-left: 56px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+@media (max-width: 1360px) {
+  #workshop #tune {
+    grid-template-columns: 270px minmax(0, 1fr) 300px;
+  }
+  #workshop .g-car {
+    --mod: 172px;
+  }
+  #workshop .g-gauge .num {
+    font-size: 40px;
+  }
+  #gLapTime {
+    font-size: 60px;
+  }
+}
+/* Narrow screens: one scrolling column, gauges in a grid around a smaller car. */
+@media (max-width: 900px) {
+  #workshop {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  #workshop[open] {
+    display: block;
+    overflow: auto;
+  }
+  #workshop .gh {
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    padding: 12px 14px;
+  }
+  #workshop .gh-num {
+    font-size: 36px;
+  }
+  #workshop .gh h2 {
+    font-size: 24px;
+  }
+  #workshop #shopConditions {
+    order: 3;
+    width: 100%;
+    margin: 0;
+  }
+  #workshop .gh-close {
+    order: 1;
+    margin-left: auto;
+  }
+  #workshop #tabs {
+    order: 2;
+    width: 100%;
+  }
+  #workshop #tune {
+    display: flex;
+    flex-direction: column;
+  }
+  #workshop .gp {
+    flex: none;
+    padding: 16px 14px;
+  }
+  #workshop .g-car {
+    order: 1;
+  }
+  #workshop .g-setup {
+    order: 2;
+    overflow: visible;
+  }
+  #workshop .g-lap {
+    order: 3;
+    overflow: visible;
+  }
+  #workshop .g-trace {
+    order: 4;
+    height: 260px;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  #workshop .g-tk {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+  #workshop .g-tk .g-legend,
+  #workshop .g-readout {
+    display: none;
+  }
+  #workshop .g-stage {
+    display: block;
+    container-type: normal;
+  }
+  #workshop .g-shot {
+    height: auto;
+    aspect-ratio: auto;
+    display: grid;
+    grid-template-columns: 1fr 92px 1fr;
+    gap: 16px 8px;
+    align-items: center;
+  }
+  #gLivery {
+    position: static;
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 92px;
+    height: auto;
+  }
+  #workshop .g-glow,
+  #workshop .g-lead {
+    display: none;
+  }
+  #workshop .g-tyre {
+    position: static;
+    width: auto;
+  }
+  #workshop .g-tyre[data-c="FL"] { grid-area: 1 / 1; }
+  #workshop .g-tyre[data-c="FR"] { grid-area: 1 / 3; }
+  #workshop .g-tyre[data-c="RL"] { grid-area: 2 / 1; }
+  #workshop .g-tyre[data-c="RR"] { grid-area: 2 / 3; }
+  #workshop .g-tyre header span,
+  #workshop .g-tyre footer .g-win {
+    display: none;
+  }
+  #workshop .g-actions {
+    position: sticky;
+    bottom: 0;
+    padding: 10px 0 2px;
+    background: var(--g-panel);
+  }
+  #workshop .g-map {
+    max-height: 340px;
+  }
+}
+@media (max-width: 480px) {
+  #workshop #tabs button {
+    padding: 0 8px;
+  }
+  #workshop .g-tools .g-spokes span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #workshop * {
+    transition: none !important;
+  }
 }
 #break:has([data-stint-card]) {
   width: min(94vw, 620px);

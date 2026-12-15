@@ -1,4 +1,5 @@
 import * as T from "three";
+import { AXLE } from "./car";
 
 // Orthographic depth raster of the actual render mesh. Discontinuities in
 // depth and surface slope give the ink lines, including suspension details.
@@ -117,14 +118,15 @@ export function blueprint(
     ctx.stroke();
   };
   ctx.setLineDash([12, 12]);
-  for (let x of [392, 1208]) line(x, 96, x, 1083, "#83b5d591");
+  const [front, rear] = [800 - AXLE * 243, 800 + AXLE * 243];
+  for (let x of [front, rear]) line(x, 96, x, 1083, "#83b5d591");
   line(81, 370, 1519, 370, "#67b9d3a8");
   ctx.setLineDash([]);
-  line(392, 678, 1208, 678);
-  for (let x of [392, 1208]) line(x - 8, 691, x + 8, 665);
+  line(front, 678, rear, 678);
+  for (let x of [front, rear]) line(x - 8, 691, x + 8, 665);
   ctx.fillStyle = "#081b30";
   ctx.fillRect(630, 648, 340, 56);
-  type("WHEELBASE   3,360 mm", 661, 686, "#ff9a4f", 24);
+  type(`WHEELBASE   ${(AXLE * 2000).toLocaleString("en")} mm`, 661, 686, "#ff9a4f", 24);
   type("SAN GP   /   27    MORRIS", 54, 64, "#ff9130", 31);
   type("CHASSIS     •     PLAN  /  PROFILE", 1068, 62);
   type("FRONT", 41, 378);

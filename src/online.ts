@@ -1,5 +1,6 @@
 // Online rooms: one WebSocket to the room relay (server/worker.ts), a clock
 // synced to the relay, remote car prediction, and the lobby dialog.
+import { Clash } from "./clash";
 import { teams } from "./grid";
 import { courses, venue } from "./courses";
 
@@ -251,17 +252,32 @@ export function sendPose(s: number, d: number, v: number, y: number, b: boolean)
   const r = (x: number) => Math.round(x * 100) / 100;
   send({ t: "p", s: r(s), d: r(d), v: r(v), y: r(y), b: b ? 1 : 0, k: Math.round(k) });
 }
-type Snap = { k: number; s: number; d: number; v: number; y: number; b: number; dd: number };
+type Snap = { sent: number; k: number; s: number; d: number; v: number; y: number; b: number; dd: number };
+const contacts = new Map<string, Clash>();
+export function opponent(id: string) {
+  const seat = room.view?.players.find(p => p.id === id);
+  const pose = snaps.get(id);
+  if (!pose || room.state !== "live" || !seat?.racing || seat.away || seat.finish !== null)
+    return null;
+  let clash = contacts.get(id);
+  if (!clash) contacts.set(id, clash = new Clash());
+  return { pose, clash };
+}
 const snaps = new Map<string, Snap>(),
   shown = new Map<string, { s: number; d: number; y: number; at: number }>();
 function pose(m: any) {
   if (![m.s, m.d, m.v, m.y, m.k].every(Number.isFinite)) return;
   const old = snaps.get(m.id);
-  if (old && m.k <= old.k) return;
-  const dd = old ? (m.d - old.d) / Math.max(0.02, (m.k - old.k) / 1000) : 0;
-  snaps.set(m.id, { k: m.k, s: m.s, d: m.d, v: m.v, y: m.y, b: m.b, dd: Math.max(-8, Math.min(8, dd)) });
+  // A slow frame can bias the ping midpoint. A car cannot have sent its
+  // pose after we received it. Keep wire timestamps for ordering and speed.
+  const received = serverNow();
+  if (m.k > received + 500 || (old && m.k <= old.sent)) return;
+  if (old && m.k - old.sent > 220) contacts.delete(m.id);
+  const dd = old && m.k - old.sent <= 220 ? (m.d - old.d) / Math.max(0.02, (m.k - old.sent) / 1000) : Math.sin(m.y) * m.v;
+  snaps.set(m.id, { sent: m.k, k: Math.min(m.k, received), s: m.s, d: m.d, v: m.v, y: m.y, b: m.b, dd: Math.max(-8, Math.min(8, dd)) });
 }
 export function clearPoses() {
+  contacts.clear();
   snaps.clear();
   shown.clear();
 }
@@ -274,7 +290,8 @@ export function remote(id: string) {
   if (age > 3) return null;
   const fresh = age < 0.4,
     h = Math.max(0, Math.min(age, 0.4)),
-    ts = n.s + n.v * h,
+    forward = Math.cos(n.y) * n.v,
+    ts = n.s + forward * h,
     td = n.d + n.dd * h,
     t = performance.now();
   let c = shown.get(id);
@@ -284,13 +301,13 @@ export function remote(id: string) {
   } else {
     const f = Math.min(0.1, (t - c.at) / 1000),
       ease = Math.min(1, f * 8);
-    if (fresh) c.s += n.v * f;
+    if (fresh) c.s += forward * f;
     c.s += (ts - c.s) * ease;
     c.d += (td - c.d) * ease;
     c.y += (n.y - c.y) * Math.min(1, f * 12);
     c.at = t;
   }
-  return { s: c.s, d: c.d, v: n.v, y: c.y, braking: !!n.b };
+  return { s: c.s, d: c.d, v: Math.abs(n.v), y: c.y, braking: !!n.b };
 }
 
 export function results(view: View) {

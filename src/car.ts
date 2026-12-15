@@ -205,24 +205,36 @@ function wingDecals(
     geo.translate(...at);
     return !side && !simple ? bendFlap(geo) : geo;
   }
+  const material = new T.MeshStandardMaterial({
+    map: atlas,
+    roughness: 0.34,
+    metalness: 0.08,
+    emissiveMap: atlas,
+    emissive: 0x282828,
+  });
   const face = new T.Mesh(
-    mergeGeometries([
-      panel(1.088, 0.173, [0, 0, 1024, 172], [0, 0.849, -2.224], 0),
-      ...[-1, 1].map((f) =>
-        panel(0.38, 0.27, [1, 185, 460, 326], [0.622 * f, 0.81, -2.033], f),
+    mergeGeometries(
+      [-1, 1].map((f) =>
+        panel(0.38, 0.27, [1, 185, 460, 326], [0.622 * f, 0.81, -2.153], f),
       ),
-    ]),
-    new T.MeshStandardMaterial({
-      map: atlas,
-      roughness: 0.34,
-      metalness: 0.08,
-      emissiveMap: atlas,
-      emissive: 0x282828,
-    }),
+    ),
+    material,
   );
-  face.receiveShadow = true;
+  // The team name is printed on the moving flap.
+  const flap = g.getObjectByName("Rear flap")!;
+  const { x, y, z } = flap.position;
+  const name = new T.Mesh(
+    panel(1.088, 0.173, [0, 0, 1024, 172], [0, 0.849, -2.344], 0).translate(
+      -x,
+      -y,
+      -z,
+    ),
+    material,
+  );
+  face.receiveShadow = name.receiveShadow = true;
   face.name = "Team plates";
   g.add(face);
+  flap.add(name);
 }
 
 // Each LED has a bright centre and a broader red bloom. The low-frequency
@@ -268,16 +280,16 @@ function glowMap(reflected: boolean) {
 const leds = glowMap(false),
   wetGlow = glowMap(true);
 const emitters = mergeGeometries([
-  new T.PlaneGeometry(0.51, 0.495).rotateY(pi).translate(0, 0.293, -2.279),
+  new T.PlaneGeometry(0.51, 0.495).rotateY(pi).translate(0, 0.293, -2.399),
   ...[-1, 1].map((f) =>
     new T.PlaneGeometry(0.159, 0.49)
       .rotateY(pi)
-      .translate(0.602 * f, 0.793, -2.302),
+      .translate(0.602 * f, 0.793, -2.422),
   ),
 ]);
 const reflection = new T.PlaneGeometry(1.47, 2.37)
   .rotateX(-pi / 2)
-  .translate(0, 0.024, -2.72);
+  .translate(0, 0.024, -2.84);
 function rearKit(g: T.Group, color: number, simple: boolean) {
   const entry = entryFor(color, simple);
   const { number } = entry;
@@ -307,16 +319,29 @@ function rearKit(g: T.Group, color: number, simple: boolean) {
     // Offset drivers so a queue of cars doesn't blink in unison.
     const pulse =
       0.5 + 0.5 * Math.cos(2 * pi * (elapsed * 1.78 + number * 0.381966));
-    const power = braking ? 1 : wet ? 0.4 + 0.6 * pulse ** 2 : 0.55;
+    // Dark in the dry unless the car is braking.
+    const power = braking ? 1 : wet ? 0.4 + 0.6 * pulse ** 2 : 0;
+    lamps.visible = power > 0;
     lamps.material.opacity = power;
     spill.visible = wet;
     spill.material.opacity = power * 0.63;
   };
   g.userData.setRain(false, 0, false);
+  // Opens in about a quarter second; braking or a corner shuts it faster.
+  const flap = g.getObjectByName("Rear flap")!;
+  let open = 0;
+  g.userData.setAero = (straight: boolean, dt: number) => {
+    open = Math.min(1, Math.max(0, open + (straight ? 4 : -6) * dt));
+    flap.rotation.x = -0.6 * open;
+  };
   return (braking: boolean) =>
     g.userData.setRain(currentWet, currentTime, braking);
 }
 
+// Parts are modelled on axles at ±1.68 m; the finished car puts them at ±AXLE.
+export const AXLE = 1.8;
+const stretch = (z: number) =>
+  Math.abs(z) < 1.68 ? (z * AXLE) / 1.68 : z + Math.sign(z) * (AXLE - 1.68);
 const cached = new Map<number, T.Group>();
 export function car(color = playerEntry.team.color, simple = false) {
   const prior = cached.get(color);
@@ -630,11 +655,13 @@ export function car(color = playerEntry.team.color, simple = false) {
     [0.47, 0, 0.63, 0.243, 0.068],
     [0.59, 0, 0.635, 0.16, 0.056],
   ]);
-  mesh(
+  const helmet = mesh(
     new T.SphereGeometry(0.163, simple ? 10 : 40, simple ? 8 : 24),
     simple ? paint : finish(0xc9f124, 0.22),
     [0, 0.822, -0.017],
-  ).scale.z = 1.14;
+  );
+  helmet.scale.z = 1.14;
+  helmet.userData.rigid = true;
   box(black, [0, 0.864, 0.12], 0.29, 0.082, 0.111, 0.04);
   if (!simple) {
     box(metal, [0, 0.894, 0.166], 0.241, 0.006, 0.022, 0.003);
@@ -721,6 +748,7 @@ export function car(color = playerEntry.team.color, simple = false) {
       true,
     );
   }
+  let moving: T.Object3D[];
   if (!simple) {
     // Slotted lower flap, carbon trailing edge and narrow painted pinstripe.
     const element = (
@@ -734,15 +762,33 @@ export function car(color = playerEntry.team.color, simple = false) {
       geo.rotateX(-0.36).translate(0, y, z);
       return mesh(bendFlap(geo), m);
     };
-    element(black, 0.849, -2.201, 0.19, 0.031);
-    element(black, 0.944, -2.253, 0.016, 0.042);
-    element(paint, 0.951, -2.268, 0.008, 0.015);
+    moving = [
+      element(black, 0.849, -2.201, 0.19, 0.031),
+      element(black, 0.944, -2.253, 0.016, 0.042),
+      element(paint, 0.951, -2.268, 0.008, 0.015),
+    ];
     element(black, 0.727, -2.069, 0.028, 0.111);
     element(black, 0.71, -2.132, 0.01, 0.024);
   } else {
-    box(paint, [0, 0.958, -2.22], 1.1, 0.015, 0.042);
-    box(black, [0, 0.85, -2.19], 1.1, 0.184, 0.059, 0.013).rotation.x = -0.36;
+    moving = [
+      box(paint, [0, 0.958, -2.22], 1.1, 0.015, 0.042),
+      box(black, [0, 0.85, -2.19], 1.1, 0.184, 0.059, 0.013),
+    ];
+    moving[1].rotation.x = -0.36;
   }
+  // Active aero: the upper flap pivots on its trailing edge and lies flat in
+  // straight mode. It sits outside the body batch so it can move, and is
+  // placed after the wheelbase stretch by hand.
+  const flap = new T.Group();
+  flap.name = "Rear flap";
+  flap.position.set(0, 0.93, stretch(-2.24));
+  for (const o of moving) {
+    o.position.y -= 0.93;
+    o.position.z += 2.24;
+    flap.add(o);
+  }
+  g.add(flap);
+  batch(flap);
   // Rear crash structure, diffuser lips and the thermal edge of the tailpipe.
   box(black, [0, 0.29, -2.123], 0.163, 0.216, 0.284, 0.024);
   box(dark, [0, 0.293, -2.263], 0.148, 0.194, 0.022, 0.009);
@@ -966,7 +1012,7 @@ export function car(color = playerEntry.team.color, simple = false) {
         x = f * (0.974 - width / 2);
       let holder = new T.Group(),
         spin = new T.Group();
-      holder.position.set(x, R, z);
+      holder.position.set(x, R, stretch(z));
       holder.add(spin);
       wheels.push(holder);
       g.add(holder);
@@ -1006,7 +1052,10 @@ export function car(color = playerEntry.team.color, simple = false) {
       if (simple) {
         spin.updateMatrix();
         holder.updateMatrix();
-        for (const o of [...spin.children]) g.attach(o);
+        for (const o of [...spin.children]) {
+          o.userData.rigid = true;
+          g.attach(o);
+        }
         g.remove(holder);
         continue;
       }
@@ -1092,6 +1141,35 @@ export function car(color = playerEntry.team.color, simple = false) {
       spokeSets.push(options);
       batch(spin);
     }
+  // Real cars stop at 0.95 m. Compress bodywork above the sidepods so the rear
+  // wing, not the airbox, tops the silhouette. Wheels and rear wing keep shape.
+  // The body is also built on a short 3.36 m wheelbase: stretch it between
+  // the axles to 3.6 m and carry the wings and overhangs out with them.
+  const lid = 0.55,
+    squash = (y: number) => (y > lid ? lid + (y - lid) * 0.6 : y);
+  for (const o of g.children) {
+    if (!(o instanceof T.Mesh)) continue;
+    o.updateMatrix();
+    const geo: T.BufferGeometry = o.geometry.clone().applyMatrix4(o.matrix);
+    geo.computeBoundingBox();
+    const c = geo.boundingBox!.getCenter(new T.Vector3());
+    const lower =
+      Math.abs(c.x) < 0.7 && c.z > -1.85 && geo.boundingBox!.max.y > lid;
+    o.geometry = geo;
+    o.position.set(0, 0, 0);
+    o.quaternion.identity();
+    o.scale.set(1, 1, 1);
+    if (o.userData.rigid) {
+      geo.translate(0, lower ? squash(c.y) - c.y : 0, stretch(c.z) - c.z);
+      continue;
+    }
+    const pos = geo.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      pos.setZ(i, stretch(pos.getZ(i)));
+      if (lower) pos.setY(i, squash(pos.getY(i)));
+    }
+    if (lower) geo.computeVertexNormals();
+  }
   batch(g);
   // Soft proximity shadow under the plank, wings and four contact patches.
   const density = new Uint8Array(128 * 256 * 4);
@@ -1104,16 +1182,16 @@ export function car(color = playerEntry.team.color, simple = false) {
       0.36 * spot(x / 0.63, (z + 1.92) / 0.49) +
       0.29 * spot(x / 0.89, (z - 0.34) / 0.69) +
       0.47 * spot(x / 0.42, z / 2.35) +
-      0.46 * spot(x / 0.75, (z - 2.31) / 0.215) +
+      0.46 * spot(x / 0.75, (z - 2.43) / 0.215) +
       0.58 *
         spot(
           (x - (z < 0 ? 0.785 : 0.828)) / 0.226,
-          (Math.abs(z) - 1.68) / 0.381,
+          (Math.abs(z) - AXLE) / 0.381,
         ) +
       0.99 *
         spot(
           ((x - (z < 0 ? 0.785 : 0.828)) / (z < 0 ? 0.18 : 0.132)) ** 2,
-          (Math.abs(z) - 1.68) / 0.14,
+          (Math.abs(z) - AXLE) / 0.14,
         );
     const fade = Math.max(
       0,
@@ -1178,7 +1256,7 @@ export function car(color = playerEntry.team.color, simple = false) {
   };
 
   const wheel = new T.Group();
-  wheel.position.set(0, 0.716, 0.523);
+  wheel.position.set(0, 0.65, stretch(0.523));
   g.add(wheel);
   box(black, [0, 0, 0], 0.316, 0.183, 0.068, 0.024, wheel);
   for (let f of [-1, 1]) {
