@@ -2,3 +2,4 @@ node_modules/
 dist/
 .impeccable/
 PLAN.md
+.wrangler/

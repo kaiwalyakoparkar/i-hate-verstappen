@@ -22,7 +22,20 @@ In **Solo**, set a clean lap to record a ghost. The game saves your fastest vali
 Open **Timing** to pause and review sector splits. During a race, the chart shows position and gap history, the 20-car classification and gaps to you. Early gaps display in metres until both drivers cross a shared timing point. Close the chart and select **Resume** to drive again.
 
 ## Local split-screen
-In **2 players**, share one keyboard and race as McLaren teammates against 18 AI opponents. Morris drives on the left with WASD, Space for boost, X for reverse and R to reset. Hale drives on the right with the arrow keys, right Shift for boost, slash for reverse and P to reset. Hale uses automatic gears. The first teammate across the finish wins the duel. The timing screen follows Morris. Online play is not included.
+In **2 players**, share one keyboard and race as McLaren teammates against 18 AI opponents. Morris drives on the left with WASD, Space for boost, X for reverse and R to reset. Hale drives on the right with the arrow keys, right Shift for boost, slash for reverse and P to reset. Hale uses automatic gears. The first teammate across the finish wins the duel. The timing screen follows Morris.
+
+## Online with friends
+
+In **Online**, each driver races on their own phone or computer. No account is needed.
+
+1. Pick the circuit, time of day, weather and laps, then choose **Create room**. You get a 4-character room code.
+2. Send the code, or use **Copy link** or **Share**. Your friend opens the link, or chooses **Online**, types the code and selects **Join room**.
+3. In the room, each driver sets a name and picks a team colour. Two drivers can't use the same colour. The host can still change the circuit, sky, weather and laps. If the host changes the circuit, everyone's page reloads onto it and keeps its seat.
+4. With at least 2 drivers, the host selects **Start race**. Every device gets the same start lights. Up to 8 drivers can join.
+
+Cars line up side by side on the start line and pass through each other, so nobody can be pushed off. Slipstream still works. Your race time comes from the shared clock, so pausing or switching away from the tab costs real time. Results are ordered by finish time. After the race, choose **Lobby**. The host's **Back to grid** returns everyone for the next race.
+
+If a connection drops, the game reconnects by itself and your seat is held for 45 seconds. Online play needs an internet connection, even in the standalone HTML file.
 
 ## Controls
 
@@ -68,6 +81,19 @@ The smoke suite starts Vite preview on 127.0.0.1 port 4173. It exercises a deskt
 
 - `npm run standalone` writes a self-contained `San GP.html` and `dist/index.html`. Share just the HTML file.
 - `npm run build` generates the hosted Vite site with a service worker. Serve the whole `dist` directory over HTTP or HTTPS. The Pages workflow runs tests and deploys on pushes to main when GitHub Pages uses GitHub Actions.
+
+### Online room server
+
+Rooms run on a Cloudflare Worker with one Durable Object per room code, in `server/`. `server/room.ts` holds the room rules and is covered by `npm test`. `server/worker.ts` holds the WebSocket relay. Pages served from `localhost` or a LAN address connect to a local relay on port 8790. Other pages use the deployed relay. Add `?relay=ws://host:port` to override the address.
+
+```sh
+npm run relay            # local relay on :8790 (no Cloudflare login needed)
+npm run dev              # in a second terminal
+node online.e2e.mjs      # two browsers: create, join, circuit change, race, drop and reconnect
+npm run relay:deploy     # needs `npx wrangler login` once
+```
+
+The relay only forwards car positions between drivers in the same room and stores the room's line-up until the room is empty. It runs on the Workers free plan.
 
 ## Model and scope
 

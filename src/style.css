@@ -426,6 +426,57 @@ th {
     transform: scale(0.6);
   }
 }
+/* Online room row: same glass language as the menu, race lettering for the code. */
+#netRow[hidden] {
+  display: none;
+}
+#netRow {
+  gap: 8px;
+}
+#netRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row);
+  padding: 0 14px;
+  font: italic 900 24px/1 var(--f-display);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  user-select: text;
+  touch-action: manipulation;
+}
+#netRow input::placeholder {
+  color: var(--ink-2);
+  opacity: 0.55;
+}
+#netRow input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-color: var(--papaya);
+}
+#netRow button {
+  justify-content: center;
+  min-height: var(--row);
+  padding: 0 18px;
+}
+#netMsg {
+  font: 600 13px/1.5 var(--f-ui);
+  color: var(--papaya-ink);
+}
+#netMsg:empty {
+  display: none;
+}
+/* Online adds the room row, so drop the setup line and keep "Create room" on one line. */
+article:has(#netRow:not([hidden])) #spec {
+  display: none;
+}
+article:has(#netRow:not([hidden])) #go {
+  font-size: clamp(22px, min(3.8vh, 6.5vw), 34px);
+  white-space: nowrap;
+}
 #launch,
 #camName {
   left: 50%;
