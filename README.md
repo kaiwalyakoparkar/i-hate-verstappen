@@ -104,3 +104,7 @@ Unofficial fan project. Not affiliated with McLaren Racing, Formula 1 or the FIA
 ## Rendering
 
 High and Ultra on supported desktop WebGL2 hardware use an HDR frame, contact shading, highlight bloom, speed-dependent shutter blur and wet-road reflections. Mobile and split-screen use direct rendering to reduce GPU load. The circuits, car materials and atmospheric effects are generated locally. The audio mix contains cars, track sounds and starting tones only.
+
+### Race audio
+
+The acceleration, braking and exhaust accents in `src/monza.ts` are excerpts from Charles Bonnet’s [How the Formula 1 Blown Exhausts Sound Like – F1 2011](<https://commons.wikimedia.org/wiki/File:How_the_Formula_1_Blown_Exhausts_Sound_Like_-_F1_2011(480p_H.264-AAC).ogg>), recorded at Monza. The clips were trimmed, filtered, mixed to mono and are pitched and layered during play. The source and adapted recording are licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The underlying idle and full-throttle loops use [Ears68’s race start demo](https://freesound.org/s/181187/) (CC0).
