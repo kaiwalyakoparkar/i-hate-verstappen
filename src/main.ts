@@ -2,7 +2,7 @@ import { projectTrack } from "./projection";
 import { mountGarage } from "./garage";
 import { telemetry } from "./telemetry";
 import { armLights, lights } from "./start";
-import { mountPicker } from "./picker";
+import { mountPicker, icon, code } from "./picker";
 import { botColors, botEntries } from "./grid";
 import { venue } from "./courses";
 import { Timing } from "./timing";
@@ -84,16 +84,17 @@ const labels: any = {
 };
 document.querySelector("main")!.innerHTML = `
 <section id="menu">
-<header><strong>///</strong> RACE WEEKEND <small>${venue.flag} &nbsp; ${venue.gp.toUpperCase()}</small></header>
+<header><strong>///</strong> RACE WEEKEND <small><b>${code(venue)}</b>${venue.gp.toUpperCase()}</small></header>
 <article>
-
 <h1>SAN <em>GP</em></h1>
-<div class="tag"><b>27</b> MORRIS　<i></i>　${team.toUpperCase()}</div>
-<button id="venue"><svg id="outline" viewBox="0 0 96 66"></svg><small>SELECT CIRCUIT　⌄</small><br>${venue.gp}<div>${venue.name} · ${(L / 1000).toFixed(2)} km</div></button>
-<div class="pair" id="formats"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
-<div class="pair" id="conditions"><button id="sky"></button><button id="rain"></button><button id="laps"></button></div>
-<div id="duo">Morris · WASD　 /　 Hale · Arrows<br>First teammate across the line wins.</div>
-<div class="pair"><button id="go">Drive <span>↗</span></button><button id="garage">Garage</button><button id="settings">Settings</button></div>
+<div class="tag"><b>27</b> MORRIS <i></i> ${team.toUpperCase()}</div>
+<div class="desk">
+<button id="venue"><svg id="outline" viewBox="0 0 96 66" aria-hidden="true"></svg><b>${venue.name}</b><div>${venue.gp} · ${(L / 1000).toFixed(2)} km</div><small>Select circuit ${icon("M6 3l5 5-5 5")}</small></button>
+<div id="formats" role="group" aria-label="Session"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
+<div id="conditions" role="group" aria-label="Conditions"><button id="sky"></button><button id="rain"></button><button id="laps"></button></div>
+<div id="duo"><b>Morris · WASD　/　Hale · Arrows</b> First teammate across the line wins.</div>
+</div>
+<div class="actions"><button id="go">Drive ${icon("M2 8h11M9 4l4 4-4 4")}</button><button id="garage">${icon("M9.8 4.2a.7.7 0 0 0 0 .9l1.1 1.1a.7.7 0 0 0 .9 0l2.5-2.5a4 4 0 0 1-5.3 5.3l-4.6 4.6a1.4 1.4 0 0 1-2-2l4.6-4.6a4 4 0 0 1 5.3-5.3z")}Garage</button><button id="settings">${icon("M2 4h4m4 0h4M8 2v4M2 12h7m4 0h1m-3-2v4")}Settings</button></div>
 <div id="record"></div>
 <div id="spec"></div>
 </article><footer>${disclaimer}</footer></section>
@@ -183,33 +184,26 @@ function refresh() {
       String(id === (!opt.race ? "solo" : opt.split ? "versus" : "mode")),
     );
   $("laps").hidden = !opt.race;
-  $("laps").textContent =
-    opt.laps + " lap" + (opt.laps === 1 ? "" : "s") + " ⇄";
+  // The cycle mark is drawn in CSS; the value stays plain text.
+  $("laps").textContent = opt.laps + " lap" + (opt.laps === 1 ? "" : "s");
   $("duo").hidden = !opt.split;
   $("hint").textContent = opt.split
     ? "MORRIS　WASD · R RESET　　 HALE　ARROWS · P RESET　　 ESC PAUSE"
     : "W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE BOOST　 C CAMERA　 T TIMING　 ESC PAUSE";
   $("hud").classList.toggle("split", opt.split);
-  $("sky").textContent = opt.time + " ⇄";
-  $("rain").textContent = opt.wet ? "Rain ⇄" : "Dry ⇄";
-  $("record").textContent = opt.race
-    ? opt.split
-      ? "2 LOCAL DRIVERS　/　18 AI"
-      : "19 AI RIVALS　/　10 TEAMS"
-    : best
-      ? "BEST LAP   " + fmt(best.time)
-      : "PERSONAL BEST    —:——.———";
-  $("spec").textContent =
-    opt.tyre.toUpperCase() +
-    "  /  " +
-    opt.pressure +
-    " PSI    •    WINGS " +
-    opt.frontWing +
-    "–" +
-    opt.wing +
-    "    •    " +
-    opt.spokes +
-    " SPOKES";
+  $("sky").textContent = opt.time;
+  $("rain").textContent = opt.wet ? "Rain" : "Dry";
+  // Pit-wall readout: label over value, the best lap always on show for returning players.
+  const cell = (k: string, v: string) => "<div><small>" + k + "</small><b>" + v + "</b></div>";
+  $("record").innerHTML =
+    cell(best ? "Best lap" : "Personal best", best ? fmt(best.time) : "—:——.———") +
+    (opt.race
+      ? cell("Grid", opt.split ? "2 local drivers / 18 AI" : "19 AI rivals / 10 teams")
+      : "");
+  $("spec").innerHTML = cell(
+    "Setup",
+    opt.tyre + " · " + opt.pressure + " psi · Wings " + opt.frontWing + "–" + opt.wing + " · " + opt.spokes + " spokes",
+  );
   line.visible = false;
   ghost.visible = false;
   bots.forEach((b) => (b.g.visible = false));

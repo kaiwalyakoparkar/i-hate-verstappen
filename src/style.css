@@ -13,22 +13,6 @@ section {
   position: fixed;
   inset: 0;
 }
-#menu {
-  background:
-    linear-gradient(90deg, #080a10 0%, #090b11e6 20%, transparent 69%),
-    linear-gradient(0deg, #05070a99, transparent 27%);
-}
-header,
-footer,
-article {
-  position: absolute;
-  left: 6vw;
-  right: 6vw;
-}
-header {
-  top: 6%;
-  letter-spacing: 3px;
-}
 strong,
 em,
 .tag {
@@ -41,21 +25,9 @@ strong {
 small {
   font: 700 12px monospace;
 }
-header small,
 span {
   float: right;
 }
-header small {
-  background: #11151dc9;
-  padding: 10px;
-}
-article {
-  top: 50%;
-  transform: translateY(-46%);
-  width: min(365px, 40vw);
-}
-.tag,
-#record,
 #hint {
   font: bold 12px monospace;
   letter-spacing: 1.4px;
@@ -68,15 +40,6 @@ h2 {
   margin: 16px 0 9px;
   transform: scaleX(0.86);
   transform-origin: left;
-}
-#venue {
-  color: #eee;
-  margin-bottom: 5vh;
-}
-.pair {
-  display: flex;
-  gap: 8px;
-  margin: 9px 0;
 }
 button,
 select {
@@ -100,23 +63,6 @@ button:active {
   background: #ff8015;
   color: #100e0c;
   font-weight: 900;
-}
-#go {
-  flex: 2;
-  text-align: left;
-  font-size: 21px;
-}
-#go:hover {
-  background: #ffa251;
-}
-#record {
-  margin-top: 22px;
-  color: #ddd;
-}
-footer {
-  bottom: 4%;
-  font: 12px Arial;
-  color: #ddd;
 }
 dialog {
   background: #14161d;
@@ -250,37 +196,11 @@ i {
   }
 }
 @media (max-aspect-ratio: 1) {
-  #menu {
-    background: linear-gradient(#090b11aa, transparent 25%, #090b11 54%);
-  }
-  article {
-    width: 88vw;
-    top: auto;
-    bottom: 10%;
-    transform: none;
-  }
-  h1 {
-    font-size: 14vw;
-  }
-  header small {
-    display: none;
-  }
-  #venue {
-    margin-bottom: 18px;
-  }
   #dash {
     bottom: 16%;
   }
 }
 @media (max-height: 550px) {
-  header,
-  footer,
-  #record {
-    display: none;
-  }
-  article {
-    width: 44vw;
-  }
   button {
     padding: 11px;
   }
@@ -382,51 +302,6 @@ i {
     opacity: 0;
   }
 }
-#venue,
-.circuit {
-  display: block;
-  width: 100%;
-  margin: 14px 0 8px;
-  text-align: left;
-  font-size: 19px;
-  background: #10151fe8;
-  padding: 13px 16px;
-  line-height: 1.35;
-}
-#venue:hover,
-.circuit:hover,
-.circuit.selected {
-  border-color: #ff841d;
-  background: #261e18;
-}
-#venue small,
-.circuit small {
-  font-size: 10px;
-  letter-spacing: 1.4px;
-  color: #ffa254;
-}
-#venue div,
-.circuit div {
-  color: #bcc3ce;
-  font: 13px/1.65 Arial;
-}
-#venue svg,
-.circuit svg {
-  float: right;
-  width: 28%;
-  height: 64px;
-  color: #ff851e;
-}
-#mode,
-#sky,
-#rain {
-  padding: 14px 4px;
-  white-space: nowrap;
-  font-size: 14px;
-}
-#mode {
-  flex: 1.4;
-}
 #tower {
   left: 3%;
   top: calc(4% + 130px);
@@ -520,25 +395,10 @@ th {
   z-index: 1;
   background: #313540;
 }
-#choose {
-  max-height: 94vh;
-}
 @media (max-height: 720px) {
   #tower {
     transform: scale(0.83);
     transform-origin: top left;
-  }
-  #menu header,
-  #menu footer {
-    display: none;
-  }
-  article {
-    transform: translateY(-50%);
-    top: 50%;
-    bottom: auto;
-  }
-  #record {
-    margin-top: 12px;
   }
 }
 @media (max-height: 550px) {
@@ -548,21 +408,6 @@ th {
   }
   #map {
     display: none;
-  }
-  #venue {
-    padding: 5px 10px;
-    font-size: 15px;
-  }
-  #venue svg {
-    height: 52px;
-  }
-  #mode,
-  #rain,
-  #sky {
-    padding: 8px 3px;
-  }
-  #menu article {
-    width: min(375px, 49vw);
   }
 }
 @media (max-width: 760px) {
@@ -577,37 +422,12 @@ th {
     bottom: 23%;
     width: 22vw;
   }
-  #menu article {
-    width: min(385px, 88vw);
-  }
 }
 @media (max-height: 420px) {
   #tower {
     top: 32%;
     transform: scale(0.6);
   }
-  #menu h1 {
-    font-size: 34px;
-  }
-  #menu .tag {
-    display: none;
-  }
-}
-#formats button,
-#conditions button {
-  padding: 12px 4px;
-  font-size: 14px;
-  flex: 1;
-}
-#formats button[aria-pressed="true"] {
-  background: #ff841d23;
-  border: 1px solid #ff962e;
-  color: #ffae64;
-  box-shadow: inset 0 -3px #ff841d;
-}
-#duo {
-  font-size: 13px;
-  line-height: 1.6;
 }
 #launch,
 #camName {
@@ -682,25 +502,6 @@ th {
   color: white;
 }
 @media (max-height: 630px) {
-  #formats button,
-  #conditions button {
-    padding: 6px 3px;
-  }
-  #duo {
-    font-size: 11px;
-  }
-  #menu h1 {
-    font-size: 38px;
-    margin: 6px 0;
-  }
-  #menu article {
-    max-height: 98vh;
-    overflow: auto;
-    touch-action: pan-y;
-  }
-  #menu article * {
-    touch-action: pan-y;
-  }
   #launch {
     top: 26%;
   }
@@ -723,19 +524,6 @@ th {
     transform: scale(0.72);
     transform-origin: bottom right;
   }
-  #menu article {
-    max-height: 86vh;
-    overflow: auto;
-    touch-action: pan-y;
-  }
-  #menu article * {
-    touch-action: pan-y;
-  }
-}
-#garage,
-#settings {
-  padding-inline: 7px;
-  font-size: 14px;
 }
 #workshop {
   width: min(1110px, 96vw);
@@ -901,66 +689,6 @@ th {
 #imageStatus {
   color: #ffbf85;
 }
-#menu header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font: 700 12px monospace;
-  letter-spacing: 2px;
-}
-#menu header small {
-  margin-left: auto;
-  border-right: 3px solid #ff841d;
-}
-#menu h1 {
-  font-weight: 1000;
-  margin: 0 0 12px;
-  letter-spacing: -0.085em;
-}
-#menu .tag {
-  color: white;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  letter-spacing: 1.5px;
-}
-#menu .tag b {
-  display: inline-block;
-  background: #ff841d;
-  color: #14100b;
-  padding: 3px 9px;
-  font: italic 900 16px Arial;
-  transform: skew(-10deg);
-}
-#menu .tag i {
-  height: 13px;
-  width: 1px;
-  background: #748095;
-  transform: skew(-15deg);
-}
-#menu #venue {
-  border-left: 3px solid #ff841d;
-  background: linear-gradient(100deg, #171e2afb, #121823cc);
-  border-radius: 3px;
-}
-#menu #venue:hover {
-  background: #30231b;
-}
-#menu #go {
-  font-style: italic;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-#menu .pair button {
-  border-radius: 4px;
-}
-#menu #spec {
-  font: 600 11px monospace;
-  letter-spacing: 0.35px;
-  color: #bbc8d6;
-  margin-top: 9px;
-  white-space: pre;
-}
 #break:has([data-stint-card]) {
   width: min(94vw, 620px);
   max-height: 92dvh;
@@ -972,45 +700,520 @@ th {
   width: 50%;
   padding: 12px 5px;
 }
-@media (min-width: 761px) and (min-height: 551px) {
-  #menu {
-    background:
-      linear-gradient(90deg, #060a10fa 0%, #070c14e6 19%, #09101a00 63%),
-      linear-gradient(
-        0deg,
-        #05080ee0,
-        transparent 32%,
-        transparent 76%,
-        #05080e77
-      );
-  }
-  #menu article {
-    transform: translateY(-48%);
-    max-height: 80vh;
-    overflow: auto;
-  }
-  #menu #record {
-    margin-top: 15px;
+
+/* Landing menu: pit-wall panel over the live scene. Tokens are shared with the circuit picker. */
+:root {
+  --papaya: #ff8319;
+  --papaya-hi: #ffa24f;
+  --ink: #f4f6f8;
+  --ink2: #c3ccd7;
+  --ink3: #97a3b3;
+  --line: #ffffff1c;
+  /* No web fonts offline: a condensed system face per platform (macOS, Windows,
+     Android, Linux), with tabular figures. Prose gets the regular-width sibling. */
+  --race: "Avenir Next Condensed", Bahnschrift, "DIN Condensed",
+    "Roboto Condensed", sans-serif-condensed, "Ubuntu Condensed",
+    "Liberation Sans Narrow", "Nimbus Sans Narrow", "Arial Narrow", sans-serif;
+  --text: "Avenir Next", "Segoe UI", Roboto, Ubuntu, system-ui, sans-serif;
+  /* Drawn rotate mark for the cycle switches, used as a CSS mask (vector, no raster). */
+  --cycle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 8a6 6 0 1 1-6-6c1.7 0 3.3.7 4.5 1.8L14 5.3M14 2v3.3h-3.3'/%3E%3C/svg%3E");
+}
+.ico {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#menu {
+  color: var(--ink);
+  font: 500 15px var(--race);
+  font-stretch: condensed;
+  background:
+    linear-gradient(90deg, #060a10fa 0%, #070c14e6 20%, #09101a00 62%),
+    linear-gradient(0deg, #05080ee6, #05080e00 30%, #05080e00 78%, #05080e88);
+}
+/* The picker replaces these controls in place; the car stays live behind it. */
+#menu:has(~ #choose[open]) > * {
+  visibility: hidden;
+}
+#menu [hidden] {
+  display: none !important;
+}
+#menu header,
+#menu footer,
+#menu article {
+  position: absolute;
+  left: 6vw;
+  right: 6vw;
+}
+#menu header {
+  top: 5%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 700 13px var(--race);
+  letter-spacing: 0.2em;
+}
+#menu header strong {
+  font: italic 800 22px/1 var(--race);
+  letter-spacing: -0.04em;
+}
+#menu header small {
+  float: none;
+  margin-left: auto;
+  padding: 10px 16px;
+  font: inherit;
+  letter-spacing: 0.18em;
+  background: #0b0f16d9;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+#menu header small b {
+  margin-right: 12px;
+  font: 800 13px var(--race);
+  letter-spacing: 0.08em;
+  color: var(--papaya-hi);
+}
+#menu article {
+  left: calc(6vw - 4px);
+  right: auto;
+  /* Centred in the band between header and footer; the flex spacers collapse
+     to zero when the content is taller, so it scrolls instead of clipping. */
+  top: calc(5% + 52px);
+  bottom: calc(3.5% + 36px);
+  display: flex;
+  flex-direction: column;
+  width: min(392px, 40vw);
+  padding: 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff38 transparent;
+}
+#menu article::before,
+#menu article::after {
+  content: "";
+  flex: 1;
+}
+#menu article,
+#menu article * {
+  touch-action: pan-y;
+}
+#menu h1 {
+  margin: 0;
+  font: italic 800 min(6rem, 7vw, 12.5vh) / 0.86 var(--race);
+  letter-spacing: -0.02em;
+  transform: none;
+  text-shadow: 0 6px 22px #05070acc;
+}
+#menu .tag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  font: 700 14px var(--race);
+  letter-spacing: 0.16em;
+  color: var(--ink);
+}
+#menu .tag b {
+  padding: 2px 10px;
+  font: italic 800 17px/1.25 var(--race);
+  letter-spacing: 0;
+  color: #140d06;
+  background: var(--papaya);
+  transform: skew(-10deg);
+}
+#menu .tag i {
+  position: static;
+  width: 1px;
+  height: 14px;
+  background: #ffffff4d;
+  transform: skew(-15deg);
+}
+/* Configuration lives in one engineer's panel; the action sits outside it. */
+#menu .desk {
+  margin-top: clamp(16px, 3vh, 28px);
+  background: #0b0f16e6;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 14px 36px #0008;
+}
+#menu .desk > * + * {
+  border-top: 1px solid var(--line);
+}
+#menu button {
+  margin: 0;
+  font: 600 16px var(--race);
+  color: var(--ink);
+  cursor: pointer;
+}
+#menu button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#menu .desk button:focus-visible {
+  outline-offset: -3px;
+}
+#menu #venue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "gp map" "meta map" "act map";
+  align-items: center;
+  column-gap: 16px;
+  width: 100%;
+  padding: 14px 16px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px 4px 0 0;
+}
+/* The chosen circuit carries the same italic race lettering as SAN GP and DRIVE. */
+#venue b {
+  grid-area: gp;
+  font: italic 800 30px/1 var(--race);
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+#venue div {
+  grid-area: meta;
+  margin-top: 2px;
+  font: 500 16px var(--race);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+}
+#venue small {
+  grid-area: act;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  font: 700 12px var(--race);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--papaya-hi);
+}
+#outline {
+  grid-area: map;
+  width: 96px;
+  height: 66px;
+}
+#formats,
+#conditions {
+  display: flex;
+}
+#formats button,
+#conditions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 8px;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+#formats button + button,
+#conditions button + button {
+  border-left: 1px solid var(--line);
+}
+#formats button[aria-pressed="true"] {
+  color: var(--papaya-hi);
+  background: #ff83191f;
+  box-shadow: inset 0 -3px var(--papaya);
+}
+#menu #venue:hover,
+#formats button:hover:not([aria-pressed="true"]),
+#conditions button:hover {
+  background: #ffffff10;
+}
+/* Cycle switches read as labelled timing cells, distinct from the mode choice. */
+#conditions button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-height: 60px;
+  padding: 8px 30px 8px 14px;
+  font-size: 18px;
+  text-align: left;
+}
+#conditions button::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  background: var(--ink3);
+  -webkit-mask: var(--cycle) center / contain no-repeat;
+  mask: var(--cycle) center / contain no-repeat;
+}
+#conditions button:hover::after {
+  background: var(--ink);
+}
+#conditions button::before {
+  font: 700 11px var(--race);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink3);
+}
+#sky::before {
+  content: "Time";
+}
+#rain::before {
+  content: "Track";
+}
+#laps::before {
+  content: "Distance";
+}
+#duo b {
+  display: block;
+  font: 700 15px/1.5 var(--race);
+  font-stretch: condensed;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+#duo {
+  padding: 12px 16px;
+  font: 400 14px/1.5 var(--text);
+  font-stretch: normal;
+  color: var(--ink2);
+}
+/* DRIVE is the one dominant block; Garage and Settings stack beside it. */
+#menu .actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  gap: 6px;
+  margin-top: 12px;
+}
+#menu .actions button {
+  min-height: 52px;
+  border-radius: 4px;
+}
+#menu #go {
+  grid-row: span 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  font: italic 800 34px var(--race);
+  text-transform: uppercase;
+  color: #140d06;
+  background: var(--papaya);
+  border: 1px solid var(--papaya);
+}
+#menu #go:hover {
+  background: var(--papaya-hi);
+}
+#menu #go .ico {
+  width: 28px;
+  height: 28px;
+}
+#menu #garage,
+#menu #settings {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  background: #0b0f16cc;
+  border: 1px solid #ffffff38;
+}
+#menu #garage .ico,
+#menu #settings .ico {
+  width: 18px;
+  height: 18px;
+  color: var(--ink2);
+}
+#menu #garage:hover,
+#menu #settings:hover {
+  background: #1d222c;
+  border-color: #ffffff66;
+}
+/* Timing readouts: small label over a white tabular value. */
+#record,
+#spec {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin-top: 16px;
+  text-shadow: 0 2px 10px #05070a;
+}
+#spec {
+  margin-top: 12px;
+}
+#record small,
+#spec small {
+  display: block;
+  font: 700 11px var(--race);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink3);
+}
+#record b,
+#spec b {
+  display: block;
+  margin-top: 2px;
+  font: 600 17px var(--race);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+}
+#record div:first-child b {
+  font: 700 24px/1.1 var(--race);
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+#menu footer {
+  bottom: 3.5%;
+  max-width: 64ch;
+  font: 400 12px/1.5 var(--text);
+  font-stretch: normal;
+  color: #c7cfd9;
+}
+/* Hover eases; a selection change is instant so the pressed state never lags a slow frame. */
+@media (prefers-reduced-motion: no-preference) {
+  #menu button:not([aria-pressed]) {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s;
   }
 }
-@media (max-height: 650px) {
+@media (max-height: 720px) {
+  #menu article {
+    bottom: calc(3.5% + 28px);
+  }
+  #menu h1 {
+    font-size: min(4.5rem, 10.5vh);
+  }
+  /* 2 players: the note already names both drivers, so the car tag steps aside
+     and PERSONAL BEST stays on screen instead of scrolling. */
+  #menu:has(#duo:not([hidden])) .tag {
+    display: none;
+  }
+  #menu:has(#duo:not([hidden])) h1 {
+    font-size: min(4rem, 9vh);
+  }
+  #menu .tag {
+    margin-top: 8px;
+  }
+  #menu .desk {
+    margin-top: 10px;
+  }
+  #menu #venue {
+    padding: 8px 14px;
+  }
+  #venue b {
+    font-size: 26px;
+  }
+  #venue small {
+    margin-top: 4px;
+  }
+  #formats button {
+    min-height: 44px;
+  }
+  #conditions button {
+    min-height: 48px;
+    padding: 4px 30px 4px 14px;
+  }
+  #menu .actions button {
+    min-height: 48px;
+  }
+  #menu #go {
+    font-size: 30px;
+  }
+  #duo {
+    padding: 6px 16px;
+  }
+  #menu .actions {
+    margin-top: 8px;
+  }
+  #record {
+    margin-top: 8px;
+  }
+  #spec {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
   #menu header,
-  #menu #spec,
   #menu .tag {
     display: none;
   }
+  #menu article {
+    top: 3%;
+    bottom: 3%;
+  }
   #menu h1 {
-    margin: 0;
+    font-size: 40px;
+  }
+  #menu .desk {
+    margin-top: 10px;
+  }
+  #outline {
+    height: 52px;
+  }
+  #conditions button {
+    min-height: 46px;
+  }
+  #conditions button::before {
+    display: none;
+  }
+  #menu .actions {
+    margin-top: 8px;
+  }
+  #menu .actions button {
+    min-height: 44px;
+  }
+  #record {
+    margin-top: 8px;
+  }
+  #menu footer {
+    left: auto;
+    right: 3vw;
+    bottom: 3%;
+    width: min(40vw, 380px);
+    text-align: right;
+    font-size: 12px;
   }
 }
-@media (max-width: 760px) {
-  #menu #spec {
+@media (max-aspect-ratio: 1) {
+  #menu {
+    background: linear-gradient(
+      #090b11aa,
+      #090b1100 24%,
+      #090b11e6 46%,
+      #090b11 58%
+    );
+  }
+  #menu header small {
     display: none;
   }
   #menu header {
     top: 3%;
   }
   #menu article {
-    bottom: calc(4% + 52px); /* clear the two-line footer */
+    left: calc(6vw - 4px);
+    right: calc(6vw - 4px);
+    width: auto;
+    top: auto;
+    bottom: calc(3.5% + 48px); /* clear the two-line footer */
+    max-height: 70vh;
+  }
+  #menu h1 {
+    font-size: min(14vw, 6rem);
+  }
+  #menu .tag {
+    margin-top: 10px;
+  }
+  #menu .desk {
+    margin-top: 14px;
+  }
+  #spec {
+    display: none;
   }
 }
