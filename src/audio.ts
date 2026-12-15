@@ -1,3 +1,4 @@
+import { monza } from "./monza.ts";
 import type { Car } from "./sim";
 
 import { engineSample } from "./engine-sample.ts";
@@ -10,7 +11,7 @@ type Rival = {
   cutoff: number;
 };
 type Loop = { pcm: Float32Array; seconds: number };
-type Sample = { hz: number; motor: Loop; idle: Loop };
+type Sample = { hz: number; motor: Loop; idle: Loop; track?: Loop };
 type State = {
   pack?: Rival[];
   rpm: number;
@@ -96,7 +97,7 @@ function engine(rate: number) {
     cut = 0,
     blip = 0,
     lift = 0,
-    crackle = 0,
+    cooldown = 0,
     thump = 0;
   let wind = 0,
     road = 0,
@@ -154,7 +155,40 @@ function engine(rate: number) {
       }
     }
   }
+  // Monza bank in seconds: rising engine, braking zone, broken exhaust.
+  // Keep tails alive across quick shifts without allocating in the render loop.
+  let track = new Float32Array(0);
+  const shots = Array.from({ length: 6 }, () => ({
+    p: 0, end: 0, step: 1, gain: 0, attack: 0, drive: false,
+  }));
+  function accent(start: number, duration: number, gain: number, drive = false) {
+    const v = shots.find(v => v.p >= v.end);
+    if (!track.length || !v) return;
+    v.p = start * rate;
+    v.end = Math.min(track.length - 2, v.p + duration * rate);
+    v.step = 0.84 + rpm / 74000 + noise() * 0.045;
+    v.gain = gain;
+    v.drive = drive;
+    v.attack = 0;
+  }
+  const wallL = pipe(0.084, 0.28, 2800);
+  const wallR = pipe(0.119, 0.32, 2400);
+  function trackside() {
+    let sum = 0;
+    for (let j = 0; j < shots.length; j++) {
+      const v = shots[j];
+      if (v.p >= v.end) continue;
+      const k = Math.floor(v.p);
+      const x = track[k] + (track[k + 1] - track[k]) * (v.p - k);
+      v.attack = Math.min(1, v.attack + 220 / rate);
+      const fade = Math.min(v.attack, (v.end - v.p) * 16 / rate);
+      sum += x * fade * v.gain * (v.drive ? gas * chop : 1 - gas * 0.88);
+      v.p += v.step;
+    }
+    return sum;
+  }
   function load(sample: Sample) {
+    if (sample.track) track = sample.track.pcm;
     hz = sample.hz;
     motor = loop(sample.motor);
     idle = loop(sample.idle);
@@ -163,13 +197,25 @@ function engine(rate: number) {
     for (const v of nearby) v.pos = pos + v.offset * motor.span;
   }
   function set(next: State) {
+    if (next.gas >= 0.6 && s.gas < 0.6 && cooldown <= 0) {
+      accent(0.06, 2.03, 0.48, true);
+      cooldown = 0.85;
+    }
+    if (next.brake >= 0.35 && s.brake < 0.35 && speed > 14)
+      accent(2.27, 1.3 + clip(speed / 95), 0.28 + 0.29 * clip(speed / 80));
     if (next.gear !== gear) {
       if (next.gear > gear) cut = 0.052;
-      else blip = 0.077;
+      else {
+        blip = 0.095;
+        if (speed > 10) accent(5.98 + noise() * 0.48, 0.24, 0.46);
+      }
       gear = next.gear;
       thump = 0.6;
     }
-    if (next.gas < s.gas && gas - next.gas > 0.055 && rpm > 5900) lift = 0.29;
+    if (s.gas >= 0.48 && next.gas < 0.48 && rpm > 5900) {
+      lift = 0.32;
+      accent(4.89, 0.62, 0.49);
+    }
     if (next.impact > prevHit + 0.03) impact = Math.max(impact, next.impact);
     prevHit = next.impact;
     for (const v of nearby) v.gain = 0;
@@ -212,6 +258,7 @@ function engine(rate: number) {
       gas += (s.gas - gas) * fast;
       cut = Math.max(0, cut - 1 / rate);
       blip = Math.max(0, blip - 1 / rate);
+      cooldown -= 1 / rate;
       lift = Math.max(0, lift - 1 / rate);
       const load = cut > 0 ? 0.03 : blip > 0 ? 0.91 : gas;
       rpm += (s.rpm + blip * 9300 - rpm) * (blip || cut ? fast : follow);
@@ -224,7 +271,7 @@ function engine(rate: number) {
         fire -= 1;
         gate = cut > 0.01 ? 0.4 : rpm > 13950 && noise() > 0.05 ? 0.08 : 1;
         if (load < 0.09 && noise() > 0.55) gate *= 0.3;
-        if (lift > 0 && noise() > 1 - 0.38 * lift) crackle = 0.67;
+        if (lift > 0 && noise() > 1 - 0.33 * lift) gate = 0.06;
       }
       chop += (gate - chop) * snap;
       const ratio = rpm / 20 / hz;
@@ -234,11 +281,11 @@ function engine(rate: number) {
         idling = clip((6000 - rpm) / 1800);
       dark += (raw - dark) * darkCut;
       level += ((0.3 + 0.7 * load) * (0.55 + 0.45 * rev) - level) * fast;
-      // Played faster than recorded, darken above ~900 Hz by ratio^3: the
+      // Played faster than recorded, darken above ~900 Hz by ratio^1.35: the
       // resampling drags the exhaust's resonances up with it, and the
       // recording itself loses ~3 dB up there from 480 to 540 Hz firing and
       // ~5 dB by 585 Hz (the scream gets purer with rpm).
-      const bright = (0.35 + 0.65 * load) / Math.max(1, ratio) ** 3;
+      const bright = (0.35 + 0.65 * load) / Math.max(1, ratio) ** 1.35;
       const voice =
         (dark + (raw - dark) * bright) * chop * Math.sqrt(1 - idling) +
         read(idle, idlePos) * Math.sqrt(idling);
@@ -267,19 +314,20 @@ function engine(rate: number) {
         thump * (road * 1.68 + 0.22 * mist);
       thump *= 1 - fast * 0.44;
       impact *= 1 - release;
-      crackle *= 1 - fast;
+      const exhaust = trackside();
       const stream = velocity * velocity * (wind * 0.59 + air * 0.135);
       const centre =
         voice * level +
-        crackle * (air + 0.27 * n) +
+        exhaust +
         whine +
         tyres +
         blast +
         stream +
-        lift * 0.54 * (mist - air);
+        lift * 0.12 * (mist - air);
       const stereo = 0.042 * velocity * (n - m);
-      l[i] = centre + stereo + reflectionL(centre) * 0.19;
-      r[i] = centre - stereo + reflectionR(centre) * 0.21;
+      const echo = exhaust + voice * level * velocity;
+      l[i] = wallL(echo) * 0.23 + centre + stereo + reflectionL(centre) * 0.19;
+      r[i] = wallR(echo) * 0.21 + centre - stereo + reflectionR(centre) * 0.21;
     }
     mixRivals(l, r);
     for (let i = 0; i < l.length; i++) {
@@ -337,6 +385,7 @@ export class RaceAudio {
       hz: engineSample.hz,
       motor: await decode(engineSample.motor),
       idle: await decode(engineSample.idle),
+      track: await decode(monza).catch(() => undefined),
     };
     this.processor?.port.postMessage(sample);
     this.local?.load(sample);
