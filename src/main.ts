@@ -2,7 +2,7 @@ import { projectTrack } from "./projection";
 import { mountGarage } from "./garage";
 import { telemetry } from "./telemetry";
 import { armLights, lights } from "./start";
-import { mountPicker } from "./picker";
+import { mountPicker, icon } from "./picker";
 import { botColors, botEntries } from "./grid";
 import { venue } from "./courses";
 import { Timing } from "./timing";
@@ -88,12 +88,12 @@ document.querySelector("main")!.innerHTML = `
 <article>
 
 <h1>SAN <em>GP</em></h1>
-<div class="tag"><b>27</b> MORRIS　<i></i>　${team.toUpperCase()}</div>
-<button id="venue"><svg id="outline" viewBox="0 0 96 66"></svg><small>SELECT CIRCUIT　⌄</small><br>${venue.gp}<div>${venue.name} · ${(L / 1000).toFixed(2)} km</div></button>
+<div class="tag"><b>27</b>MORRIS<i></i>${team.toUpperCase()}</div>
+<button id="venue"><span class="v-name">${venue.name}</span><span class="v-meta">${venue.gp} · ${(L / 1000).toFixed(2)} km</span><small>Select circuit ${icon("M9 6l6 6-6 6")}</small><svg id="outline" viewBox="0 0 96 66" aria-hidden="true"></svg></button>
 <div class="pair" id="formats"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
-<div class="pair" id="conditions"><button id="sky"></button><button id="rain"></button><button id="laps"></button></div>
-<div id="duo">Morris · WASD　 /　 Hale · Arrows<br>First teammate across the line wins.</div>
-<div class="pair"><button id="go">Drive <span>↗</span></button><button id="garage">Garage</button><button id="settings">Settings</button></div>
+<div class="pair" id="conditions"><button id="sky" data-label="Time"></button><button id="rain" data-label="Weather"></button><button id="laps" data-label="Distance"></button></div>
+<div id="duo"><b>Morris</b><kbd>WASD</kbd><b>Hale</b><kbd>Arrows</kbd><br>First teammate across the line wins.</div>
+<div class="pair actions"><button id="go">Drive ${icon("M5 6l6 6-6 6m7-12 6 6-6 6")}</button><button id="garage">${icon("M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z")}Garage</button><button id="settings">${icon("M4 6h9m4 0h3M15 4v4M4 12h3m4 0h9M9 10v4M4 18h11m4 0h1M17 16v4")}Settings</button></div>
 <div id="record"></div>
 <div id="spec"></div>
 </article><footer>${disclaimer}</footer></section>
@@ -169,6 +169,17 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight);
 }
 onresize = resize;
+// Label/value cells; the label renders from data-k so values stay plain text.
+function cells(id: string, rows: any[][]) {
+  $(id).replaceChildren(
+    ...rows.map(([k, v]) => {
+      const cell = document.createElement("span");
+      cell.dataset.k = k;
+      cell.textContent = String(v);
+      return cell;
+    }),
+  );
+}
 function refresh() {
   player.userData.fit(opt.tyre, opt.spokes);
   clearTrails();
@@ -184,32 +195,26 @@ function refresh() {
     );
   $("laps").hidden = !opt.race;
   $("laps").textContent =
-    opt.laps + " lap" + (opt.laps === 1 ? "" : "s") + " ⇄";
+    opt.laps + " lap" + (opt.laps === 1 ? "" : "s");
   $("duo").hidden = !opt.split;
   $("hint").textContent = opt.split
     ? "MORRIS　WASD · R RESET　　 HALE　ARROWS · P RESET　　 ESC PAUSE"
     : "W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE BOOST　 C CAMERA　 T TIMING　 ESC PAUSE";
   $("hud").classList.toggle("split", opt.split);
-  $("sky").textContent = opt.time + " ⇄";
-  $("rain").textContent = opt.wet ? "Rain ⇄" : "Dry ⇄";
-  $("record").textContent = opt.race
-    ? opt.split
-      ? "2 LOCAL DRIVERS　/　18 AI"
-      : "19 AI RIVALS　/　10 TEAMS"
-    : best
-      ? "BEST LAP   " + fmt(best.time)
-      : "PERSONAL BEST    —:——.———";
-  $("spec").textContent =
-    opt.tyre.toUpperCase() +
-    "  /  " +
-    opt.pressure +
-    " PSI    •    WINGS " +
-    opt.frontWing +
-    "–" +
-    opt.wing +
-    "    •    " +
-    opt.spokes +
-    " SPOKES";
+  $("sky").textContent = opt.time;
+  $("rain").textContent = opt.wet ? "Rain" : "Dry";
+  cells("record", [
+    ["Personal best", best ? fmt(best.time) : "–:––.–––"],
+    ...(opt.race
+      ? [["Grid", opt.split ? "2 local drivers / 18 AI" : "19 AI rivals / 10 teams"]]
+      : []),
+  ]);
+  cells("spec", [
+    ["Tyre", opt.tyre],
+    ["Pressure", opt.pressure + " psi"],
+    ["Wings", opt.frontWing + "–" + opt.wing],
+    ["Spokes", opt.spokes],
+  ]);
   line.visible = false;
   ghost.visible = false;
   bots.forEach((b) => (b.g.visible = false));
