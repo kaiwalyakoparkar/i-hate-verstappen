@@ -17,7 +17,9 @@ const url = (q = "", hash = "britain") => {
 const shots = process.env.SHOTS || "";
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 const device = async (name) => {
-  const ctx = await browser.newContext({ viewport: { width: 1100, height: 680 } });
+  // Chromium's offline emulation leaves WebSockets of service-worker pages
+  // open, so the drop test would not drop anything on the built site.
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1100, height: 680 } });
   await ctx.addInitScript(
     (n) => (localStorage.sanDriver = JSON.stringify({ name: n, team: "papaya" })),
     name,

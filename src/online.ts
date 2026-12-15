@@ -448,7 +448,7 @@ function render() {
   const item = (cfg: string, text: string) =>
     host ? `<button data-cfg="${cfg}">${text} ⇄</button>` : `<span>${text}</span>`;
   $("olRace").innerHTML =
-    item("circuit", course.flag + " " + course.name) +
+    item("circuit", course.name) +
     item("time", c.time) +
     item("wet", c.wet ? "Rain" : "Dry") +
     item("laps", c.laps + (c.laps === 1 ? " lap" : " laps"));
