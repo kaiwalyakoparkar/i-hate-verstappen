@@ -42,7 +42,7 @@ In **2 players**, share one keyboard and race as McLaren teammates against 18 AI
 
 Drag down on GO or BRK for partial pedal pressure. On desktop, the green and red bars show throttle and brake input. Boost draws more energy at high throttle above about 58 km/h. Braking recharges the battery. The default is close chase. C cycles through far chase, rear wing, T-cam, cockpit and nose. Setup also offers a camera selector.
 
-The audio engine synthesises combustion pulses, resonances, shifts and surface noise. Nearby rivals are mixed in stereo.
+The engine sound is a real F1 recording ([F-1raceCar-IdleAndRaceStartDemo](https://freesound.org/s/181187/) by Ears68, CC0) looped and pitched by rpm. Shifts, tyres, surfaces and impacts are synthesised. Nearby rivals are mixed in stereo.
 
 ## Development
 

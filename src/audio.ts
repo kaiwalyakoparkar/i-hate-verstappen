@@ -1,5 +1,6 @@
 import type { Car } from "./sim";
 
+import { engineSample } from "./engine-sample.ts";
 import { L } from "./track.ts";
 type Rival = {
   id: number;
@@ -8,6 +9,8 @@ type Rival = {
   gain: number;
   cutoff: number;
 };
+type Loop = { pcm: Float32Array; seconds: number };
+type Sample = { hz: number; motor: Loop; idle: Loop };
 type State = {
   pack?: Rival[];
   rpm: number;
@@ -23,19 +26,23 @@ type State = {
 
 // Keep the DSP self-contained. The audio thread and Safari's legacy callback
 // run identical sample code, including when opened from a local HTML file.
+// The engine voice is a real F1 recording (engine-sample.ts): a full-throttle
+// loop whose firing frequency was flattened offline to `hz`, so resampling by
+// rpm / 20 / hz sets the pitch, and the grid idle for low rpm.
 function engine(rate: number) {
   const tau = 2 * Math.PI,
     clip = (v: number) => Math.min(1, Math.max(0, v));
   const ease = (seconds: number) => 1 - Math.exp(-1 / (seconds * rate));
   const fast = ease(0.008),
     follow = ease(0.022),
-    slow = ease(0.19),
+    snap = ease(0.0015),
     release = ease(0.095);
   const pole = (hz: number) => 1 - Math.exp((-tau * hz) / rate);
   const airCut = pole(1250),
     windCut = pole(215),
     rumbleCut = pole(74),
     mistCut = pole(4300),
+    darkCut = pole(900),
     dcCut = pole(45);
   function pipe(seconds: number, feedback: number, frequency: number) {
     const ring = new Float32Array(Math.max(2, Math.round(rate * seconds))),
@@ -50,38 +57,40 @@ function engine(rate: number) {
       return v;
     };
   }
-  const left = pipe(0.00267, -0.55, 4600),
-    right = pipe(0.00296, -0.54, 4450),
-    collector = pipe(0.00165, 0.42, 5400);
-  const airbox = pipe(0.0037, 0.52, 2900),
-    reflectionL = pipe(0.0127, 0.26, 3200),
+  const reflectionL = pipe(0.0127, 0.26, 3200),
     reflectionR = pipe(0.0173, 0.25, 3500);
-  // Rapid cylinder blowdown followed by a longer rarefaction tail.
-  const impulse = new Float32Array(Math.ceil(0.002 * rate));
-  for (let i = 0; i < impulse.length; i++) {
-    const t = (i / rate) * 1000;
-    impulse[i] =
-      (1 - Math.exp(-t * 52)) *
-      (2.3 * Math.exp(-t * 8.8) - 0.61 * Math.exp(-t * 2.55));
-  }
+  // A loop buffer is periodic end to end, so any read position below `end`
+  // is valid audio. Silent until load().
+  const loop = ({ pcm, seconds }: Loop) => {
+    const span = seconds * rate;
+    return { pcm, span, end: (pcm.length + span) / 2 };
+  };
+  let motor = loop({ pcm: new Float32Array(64), seconds: 32 / rate }),
+    idle = motor,
+    hz = 500;
+  const read = (b: typeof motor, p: number) => {
+    const i = Math.floor(p);
+    return b.pcm[i] + (b.pcm[i + 1] - b.pcm[i]) * (p - i);
+  };
+  const advance = (b: typeof motor, p: number, step: number) =>
+    p + step >= b.end ? p + step - b.span : p + step;
   let seed = 782347;
   const noise = () => {
     seed = (Math.imul(1664525, seed) + 1013904223) | 0;
     return seed / 2147483648;
   };
-  const cylinders = [1, 0.8, 0.96, 0.86, 1.02, 0.73];
   let rpm = 3500,
     speed = 0,
     gas = 0,
     gear = 1,
     fire = 0,
-    cylinder = 0,
-    amp = 0,
-    index = 0,
-    variation = 0;
-  let turbo = 0,
-    spool = 0,
-    gears = 0,
+    pos = 16,
+    idlePos = 16,
+    dark = 0,
+    level = 0,
+    chop = 1,
+    gate = 1;
+  let gears = 0,
     scrub = 0,
     vibration = 0,
     cut = 0,
@@ -93,7 +102,6 @@ function engine(rate: number) {
     road = 0,
     air = 0,
     mist = 0,
-    dc = 0,
     impact = 0,
     prevHit = 0,
     grip = 0,
@@ -111,26 +119,22 @@ function engine(rate: number) {
     wet: false,
     impact: 0,
   };
-  // A small pool of independent combustion pulse trains. Each exhaust's phase
-  // stays with its driver as the order changes, avoiding crossovers in pitch.
+  // Rivals replay the same recording at their own pitch, each from its own
+  // point in the loop so they never phase against the player or each other.
   const nearby = Array.from({ length: 4 }, (_, i) => ({
     id: -1,
     hz: 240,
     target: 240,
-    phase: i * 0.19,
-    amp: 0,
-    idx: impulse.length,
+    pos: 16,
+    offset: 0.23 + i * 0.19,
     low: 0,
     dc: 0,
     cutoff: 0,
     filter: 0,
-    variation: 0,
-    bank: 0,
     gain: 0,
     level: 0,
     pan: 0,
     side: 0,
-    pipe: pipe(0.00227 + i * 0.00015, 0.44, 2900),
   }));
   const fade = ease(0.045);
   function mixRivals(l: Float32Array, r: Float32Array) {
@@ -141,24 +145,22 @@ function engine(rate: number) {
         v.level += (v.gain - v.level) * fade;
         v.side += (v.pan - v.side) * follow;
         v.filter += (v.cutoff - v.filter) * follow;
-        v.phase += (v.hz * (1 + v.variation)) / rate;
-        if (v.phase >= 1) {
-          v.phase -= 1;
-          v.bank = (v.bank + 1) % 6;
-          v.amp = cylinders[v.bank] * (0.9 + noise() * 0.23);
-          v.variation = noise() * 0.021;
-          v.idx = 0;
-        }
-        const pulse =
-          (v.idx < impulse.length ? impulse[v.idx++] * v.amp : 0) +
-          noise() * 0.126;
-        v.low += (pulse + 0.66 * v.pipe(pulse) - v.low) * v.filter;
+        v.pos = advance(motor, v.pos, v.hz / hz);
+        v.low += (read(motor, v.pos) - v.low) * v.filter;
         v.dc += (v.low - v.dc) * dcCut;
         const x = (v.low - v.dc) * v.level;
         l[i] += x * (1 - v.side);
         r[i] += x * (1 + v.side);
       }
     }
+  }
+  function load(sample: Sample) {
+    hz = sample.hz;
+    motor = loop(sample.motor);
+    idle = loop(sample.idle);
+    pos = motor.end - motor.span;
+    idlePos = idle.end - idle.span;
+    for (const v of nearby) v.pos = pos + v.offset * motor.span;
   }
   function set(next: State) {
     if (next.gear !== gear) {
@@ -215,47 +217,38 @@ function engine(rate: number) {
       rpm += (s.rpm + blip * 9300 - rpm) * (blip || cut ? fast : follow);
       const rev = rpm / 14000,
         velocity = speed / 90;
-      // A six cylinder four-stroke fires once every 120 crank degrees.
-      fire += (rpm / (20 * rate)) * (1 + variation + 0.016 * wind);
+      // Per-firing events the recording can't know about: limiter, shift
+      // cut, overrun misfires and pops.
+      fire += rpm / (20 * rate);
       if (fire >= 1) {
         fire -= 1;
-        index = 0;
-        cylinder = (cylinder + 1) % 6;
-        variation = noise() * (0.005 + 0.024 * (1 - load));
-        amp =
-          cylinders[cylinder] *
-          (0.33 + 0.79 * load) *
-          (0.71 + 0.33 * rev) *
-          (1 + noise() * (0.08 + 0.21 * (1 - load)));
-        if (cut > 0.01 || (rpm > 13950 && noise() > 0.05)) amp *= 0.08;
+        gate = cut > 0.01 ? 0.4 : rpm > 13950 && noise() > 0.05 ? 0.08 : 1;
+        if (load < 0.09 && noise() > 0.55) gate *= 0.3;
         if (lift > 0 && noise() > 1 - 0.38 * lift) crackle = 0.67;
-        if (load < 0.09 && noise() > 0.55) amp *= 0.23;
       }
-      const pressure = index < impulse.length ? impulse[index++] * amp : 0;
-      const a = left(cylinder % 2 ? pressure : 0),
-        b = right(cylinder % 2 ? 0 : pressure);
-      const turbulence =
-        (air * 0.19 + (n - air) * 0.025) * (0.16 + 0.87 * load) * (0.37 + rev);
-      const exhaust =
-        pressure + 0.63 * (a + b) + turbulence + crackle * (air + 0.27 * n);
-      const throat = collector(exhaust);
-      const induction = airbox(pressure + 0.33 * air * load);
-      const motor = exhaust + 0.58 * throat + 0.45 * induction;
-      dc += (motor - dc) * dcCut;
-      const hot = (motor - dc) * 1.85;
-      const engineTone = hot / Math.sqrt(1 + hot * hot);
-      spool += ((0.22 + 0.78 * load) * rev - spool) * slow;
-      turbo += (1100 + spool * 2770 + 60 * air) / rate;
+      chop += (gate - chop) * snap;
+      const ratio = rpm / 20 / hz;
+      pos = advance(motor, pos, ratio);
+      idlePos = advance(idle, idlePos, rpm / 3500);
+      const raw = read(motor, pos),
+        idling = clip((6000 - rpm) / 1800);
+      dark += (raw - dark) * darkCut;
+      level += ((0.3 + 0.7 * load) * (0.55 + 0.45 * rev) - level) * fast;
+      // Played faster than recorded, darken above ~900 Hz by ratio^3: the
+      // resampling drags the exhaust's resonances up with it, and the
+      // recording itself loses ~3 dB up there from 480 to 540 Hz firing and
+      // ~5 dB by 585 Hz (the scream gets purer with rpm).
+      const bright = (0.35 + 0.65 * load) / Math.max(1, ratio) ** 3;
+      const voice =
+        (dark + (raw - dark) * bright) * chop * Math.sqrt(1 - idling) +
+        read(idle, idlePos) * Math.sqrt(idling);
       gears += (rpm * 0.143 + 125 * wind) / rate;
       scrub += (865 + 240 * grip + 140 * air + 85 * n) / rate;
       vibration += (speed * 4.5) / rate;
-      turbo -= Math.floor(turbo);
       gears -= Math.floor(gears);
       scrub -= Math.floor(scrub);
       vibration -= Math.floor(vibration);
-      const whine =
-        Math.sin(tau * turbo) * spool * 0.024 +
-        Math.sin(tau * gears) * velocity * (0.052 - 0.027 * load);
+      const whine = Math.sin(tau * gears) * velocity * (0.052 - 0.027 * load);
       const squeal =
         grip * (0.095 * Math.sin(tau * scrub) * (0.73 + wind) + 0.15 * air);
       const motion = clip(speed / 8);
@@ -277,17 +270,16 @@ function engine(rate: number) {
       crackle *= 1 - fast;
       const stream = velocity * velocity * (wind * 0.59 + air * 0.135);
       const centre =
-        0.46 * engineTone +
+        voice * level +
+        crackle * (air + 0.27 * n) +
         whine +
         tyres +
         blast +
         stream +
         lift * 0.54 * (mist - air);
-      const stereo = 0.05 * (a - b) + 0.042 * velocity * (n - m);
-      const x = centre + stereo + reflectionL(centre) * 0.19,
-        y = centre - stereo + reflectionR(centre) * 0.21;
-      l[i] = x;
-      r[i] = y;
+      const stereo = 0.042 * velocity * (n - m);
+      l[i] = centre + stereo + reflectionL(centre) * 0.19;
+      r[i] = centre - stereo + reflectionR(centre) * 0.21;
     }
     mixRivals(l, r);
     for (let i = 0; i < l.length; i++) {
@@ -295,7 +287,7 @@ function engine(rate: number) {
       r[i] /= Math.sqrt(1 + r[i] * r[i]);
     }
   }
-  return { set, process };
+  return { set, process, load };
 }
 
 export class RaceAudio {
@@ -309,7 +301,7 @@ export class RaceAudio {
     try {
       if (!ctx.audioWorklet) throw Error();
       const module = `class Motor extends AudioWorkletProcessor{
-       constructor(){super();this.dsp=(${engine.toString()})(sampleRate);this.port.onmessage=e=>this.dsp.set(e.data)}
+       constructor(){super();this.dsp=(${engine.toString()})(sampleRate);this.port.onmessage=e=>e.data.motor?this.dsp.load(e.data):this.dsp.set(e.data)}
        process(_,outputs){this.dsp.process(outputs[0][0],outputs[0][1]);return true}
      }
      registerProcessor("race-motor",Motor)`;
@@ -336,6 +328,18 @@ export class RaceAudio {
       node.connect(out);
       if (this.state) local.set(this.state);
     }
+    const decode = async ({ seconds, mp3 }: typeof engineSample.idle) => {
+      const bytes = Uint8Array.from(atob(mp3), (c) => c.charCodeAt(0));
+      const pcm = (await ctx.decodeAudioData(bytes.buffer)).getChannelData(0);
+      return { pcm, seconds };
+    };
+    const sample: Sample = {
+      hz: engineSample.hz,
+      motor: await decode(engineSample.motor),
+      idle: await decode(engineSample.idle),
+    };
+    this.processor?.port.postMessage(sample);
+    this.local?.load(sample);
   }
   start() {
     this.active = true;
