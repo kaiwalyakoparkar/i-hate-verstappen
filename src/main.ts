@@ -82,15 +82,34 @@ const labels: any = {
   line: "Racing line",
   sound: "Engine audio",
 };
+// Condition segments: one drawn 24px stroke set, so every option shows at once.
+const ico = (d: string) =>
+  `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const seg = (v: string | number, face: string, text: string) =>
+  `<button role="radio" data-v="${v}">${face}<span>${text}</span></button>`;
+const sky = [
+  ["Day", "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"],
+  ["Sunset", "M2.5 17h19M8 21h8M7 17a5 5 0 0 1 10 0M12 6.5V9M17.7 11.3l1.4-1.4M6.3 11.3 4.9 9.9"],
+  ["Night", "M20 14.5A8 8 0 1 1 9.5 4a7.5 7.5 0 0 0 10.5 10.5zM18 2.5v3M16.5 4h3"],
+]
+  .map(([v, d]) => seg(v, ico(d), v))
+  .join("");
+const track = // Dry is open tarmac, Rain a cloud: neither reuses the sky glyphs.
+  seg("Dry", ico("M4 21 9 3M20 21 15 3M12 4v1.5M12 9v2.5M12 15.5V20"), "Dry") +
+  seg("Rain", ico("M6.5 14a3.5 3.5 0 0 1 .4-6.98 5 5 0 0 1 9.7 1.2A3 3 0 0 1 17 14zM8.5 17 7 20.5M12.5 17 11 20.5M16.5 17 15 20.5"), "Rain");
+const distance = [1, 3, 5]
+  .map((n) => seg(n, `<b>${n}</b> `, n === 1 ? "lap" : "laps"))
+  .join("");
+const chequer = `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 15V2.5h10v7h-10"/><path fill="currentColor" stroke="none" d="M3.5 2.5H6V6H3.5zM8.5 2.5H11V6H8.5zM6 6h2.5v3.5H6zM11 6h2.5v3.5H11z"/></svg>`;
 document.querySelector("main")!.innerHTML = `
 <section id="menu">
-<header><strong>///</strong> RACE WEEKEND <small>${venue.flag} &nbsp; ${venue.gp.toUpperCase()}</small></header>
+<header><strong>///</strong> RACE WEEKEND <small><b>${venue.code}</b>${venue.gp.toUpperCase()}</small></header>
 <article>
 <h1>SAN <em>GP</em></h1>
 <div class="tag"><b>27</b>Morris<i></i>${team}</div>
 <button id="venue"><b>${venue.name}</b><div>${venue.gp} · ${(L / 1000).toFixed(3)} km</div><small>Select circuit<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></small><svg id="outline" viewBox="0 0 96 66" aria-hidden="true"></svg></button>
 <div class="pair" id="formats" role="group" aria-label="Format"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
-<div class="pair" id="conditions" role="group" aria-label="Conditions"><button id="sky" data-label="Time"></button><button id="rain" data-label="Track"></button><button id="laps" data-label="Distance"></button></div>
+<div id="conditions" role="group" aria-label="Conditions"><div id="sky" role="radiogroup" aria-label="Time of day"><small aria-hidden="true">Time</small>${sky}</div><div id="rain" role="radiogroup" aria-label="Track"><small aria-hidden="true">Track</small>${track}</div><div id="laps" role="radiogroup" aria-label="Race distance"><small aria-hidden="true">${chequer}Laps</small>${distance}</div></div>
 <div id="duo">Morris · WASD / Hale · Arrows<br>First teammate across the line wins.</div>
 <div class="actions"><button id="go">Drive<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button id="garage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg>Garage</button><button id="settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4m-6 4v4m8 4v4"/></svg>Settings</button></div>
 <div id="record"></div>
@@ -182,15 +201,21 @@ function refresh() {
       String(id === (!opt.race ? "solo" : opt.split ? "versus" : "mode")),
     );
   $("laps").hidden = !opt.race;
-  $("laps").textContent = opt.laps + " lap" + (opt.laps === 1 ? "" : "s");
+  // One tab stop per group: the checked segment; arrows move within (see pick).
+  for (const [id, v] of [
+    ["sky", opt.time],
+    ["rain", opt.wet ? "Rain" : "Dry"],
+    ["laps", opt.laps],
+  ] as [string, unknown][])
+    for (const b of $(id).querySelectorAll("button")) {
+      b.setAttribute("aria-checked", String(b.dataset.v === String(v)));
+      b.tabIndex = b.dataset.v === String(v) ? 0 : -1;
+    }
   $("duo").hidden = !opt.split;
   $("hint").textContent = opt.split
     ? "MORRIS　WASD · R RESET　　 HALE　ARROWS · P RESET　　 ESC PAUSE"
     : "W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE BOOST　 C CAMERA　 T TIMING　 ESC PAUSE";
   $("hud").classList.toggle("split", opt.split);
-  // Field labels (data-label) and the cycle icon are drawn in CSS.
-  $("sky").textContent = opt.time;
-  $("rain").textContent = opt.wet ? "Rain" : "Dry";
   // The best lap for this circuit shows in every mode; races add the grid.
   $("record").innerHTML =
     "<div><small>Personal best</small><b>" +
@@ -233,20 +258,33 @@ for (const id of ["solo", "mode", "versus"])
     opt.split = id === "versus";
     refresh();
   };
-$("laps").onclick = () => {
-  opt.laps = opt.laps === 1 ? 3 : opt.laps === 3 ? 5 : 1;
-  refresh();
-};
-$("sky").onclick = () => {
-  opt.time =
-    opt.time === "Day" ? "Sunset" : opt.time === "Sunset" ? "Night" : "Day";
-  refresh();
-};
-$("rain").onclick = () => {
-  opt.wet = !opt.wet;
+// Radio groups: click a segment, or arrow through them (selection follows focus).
+function pick(id: string, set: (v: string) => void) {
+  const group = $(id);
+  group.onclick = (e: MouseEvent) => {
+    const b = (e.target as Element).closest("button");
+    if (!b) return;
+    set(b.dataset.v!);
+    refresh();
+  };
+  group.onkeydown = (e: KeyboardEvent) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[
+      e.key
+    ];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...group.querySelectorAll("button")],
+      next = all[(all.indexOf(document.activeElement) + step + all.length) % all.length];
+    next.click();
+    next.focus();
+  };
+}
+pick("sky", (v) => (opt.time = v));
+pick("rain", (v) => {
+  opt.wet = v === "Rain";
   opt.tyre = opt.wet ? "Rain" : "Soft";
-  refresh();
-};
+});
+pick("laps", (v) => (opt.laps = +v));
 $("settings").onclick = () => {
   for (let k of [...Object.keys(labels), "quality", "pace", "camera"])
     $(k)[labels[k] ? "checked" : "value"] = opt[k];

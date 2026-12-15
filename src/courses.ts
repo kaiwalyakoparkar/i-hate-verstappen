@@ -4,7 +4,7 @@ export const courses = [
     gp: "British Grand Prix",
     name: "Westfield",
     style: "Fast sweepers",
-    flag: "🇬🇧",
+    code: "GBR",
     points: [
       [0, 0],
       [0, 295],
@@ -36,7 +36,7 @@ export const courses = [
     gp: "Italian Grand Prix",
     name: "Bosco Reale",
     style: "Long straights",
-    flag: "🇮🇹",
+    code: "ITA",
     points: [
       [0, 0],
       [0, 420],
@@ -69,7 +69,7 @@ export const courses = [
     gp: "Bahrain Grand Prix",
     name: "Dune Valley",
     style: "Heavy braking",
-    flag: "🇧🇭",
+    code: "BHR",
     points: [
       [0, 0],
       [0, 430],
@@ -105,7 +105,7 @@ export const courses = [
     gp: "Japanese Grand Prix",
     name: "Asahi Hills",
     style: "Technical esses",
-    flag: "🇯🇵",
+    code: "JPN",
     points: [
       [0, 0],
       [0, 375],

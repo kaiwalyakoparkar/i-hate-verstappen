@@ -46,13 +46,14 @@ async function drive(browser, mobile) {
       .filter({ hasText: mobile ? /Asahi Hills/i : /Bosco Reale/i })
       .waitFor();
     assert.equal(new URL(page.url()).hash, "#" + destination);
-    await press("#sky");
-    await check("#sky", /Sunset/i);
+    const choose = async (selector) => {
+      await press(selector);
+      assert.equal(await page.getAttribute(selector, "aria-checked"), "true");
+    };
+    await choose("#sky [data-v=Sunset]");
     if (mobile) {
-      await press("#sky");
-      await check("#sky", /Night/i);
-      await press("#rain");
-      await check("#rain", /Rain/i);
+      await choose("#sky [data-v=Night]");
+      await choose("#rain [data-v=Rain]");
     } else {
       await press("#solo");
       assert.equal(await page.getAttribute("#solo", "aria-pressed"), "true");

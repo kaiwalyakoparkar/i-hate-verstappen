@@ -772,13 +772,21 @@ th {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-#menu :where(button):hover {
-  background: var(--glass-hi);
-  border-color: var(--line-hi);
+/* Hover only where a pointer hovers, so a tap leaves no stuck highlight. */
+@media (hover: hover) {
+  #menu :where(button):hover {
+    background: var(--glass-hi);
+    border-color: var(--line-hi);
+  }
 }
 #menu :focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+#menu ::selection,
+#choose ::selection {
+  background: var(--papaya);
+  color: #120d08;
 }
 /* Type roles: race lettering, then small-caps labels. */
 #menu :where(h1, header strong, .tag b, #venue b, #go) {
@@ -787,8 +795,7 @@ th {
   font-weight: 900;
   text-transform: uppercase;
 }
-#menu :where(header, .tag, #venue small, #record small, #spec small),
-#conditions button::before {
+#menu :where(header, .tag, #venue small, #conditions small, #record small, #spec small) {
   font-family: var(--f-display);
   font-weight: 600;
   line-height: 1;
@@ -813,6 +820,10 @@ header small {
   margin-left: auto;
   font: inherit;
   color: var(--ink-2);
+}
+header small b {
+  font: inherit;
+  color: var(--papaya-ink);
 }
 article {
   grid-row: 2;
@@ -866,12 +877,16 @@ h1 {
   padding: clamp(9px, 1.6vh, 14px) 16px;
   text-align: left;
 }
-#venue:hover {
-  background: #1f1710eb;
-  border-color: var(--papaya);
+@media (hover: hover) {
+  #venue:hover {
+    background: #1f1710eb;
+    border-color: var(--papaya);
+  }
 }
+/* Second read after SAN GP: ~44px tall screens, today's 24px floor on short ones, and
+   narrow phones cap by width so the longest name stays on one line. */
 #venue b {
-  font-size: clamp(24px, 3.4vh, 32px);
+  font-size: clamp(24px, min(7.5vh - 22px, 9vw), 44px);
   line-height: 1;
 }
 #venue div {
@@ -912,6 +927,7 @@ h1 {
 #formats button {
   flex: 1;
   justify-content: center;
+  min-height: var(--row);
   padding: 0 6px;
   white-space: nowrap;
   color: var(--ink-2);
@@ -919,51 +935,95 @@ h1 {
   border: 0;
   border-radius: 5px;
 }
-#formats button:hover {
-  color: var(--ink);
-  background: #ffffff14;
+@media (hover: hover) {
+  #formats button:hover,
+  #conditions [aria-checked="false"]:hover {
+    color: var(--ink);
+  }
+  #formats button:hover {
+    background: #ffffff14;
+  }
 }
-/* Selected state, shared with the picker rows: papaya tint and a papaya hairline. */
+/* Selected state, shared with the conditions segments: papaya tint and a papaya hairline. */
 #formats button[aria-pressed="true"] {
   color: var(--papaya-ink);
   background: var(--sel);
   box-shadow: inset 0 0 0 1px var(--papaya);
 }
+/* Conditions: three radio groups of joined glass segments, every option in view.
+   Groups share one row and wrap (laps drops below) once 44px segments run out of width. */
 #conditions {
-  margin-bottom: var(--gap);
-  --cycle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13'/%3E%3C/svg%3E");
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 var(--gap);
 }
-#conditions button {
-  position: relative;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 4px;
-  min-height: clamp(44px, 6vh, 54px);
-  padding: 6px 28px 6px 12px;
-  font-size: 16px;
-  white-space: nowrap;
+#conditions > div {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 3 1 132px;
+  min-width: 0;
 }
-#conditions button::before {
-  content: attr(data-label);
+#conditions > #rain {
+  flex: 2 1 88px;
+}
+#conditions small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-basis: 100%;
+  height: 13px; /* fixed, so the flag glyph can't make one group taller */
+  margin-bottom: 6px;
   font-size: 11px;
   color: var(--ink-3);
 }
-#conditions button::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  background: var(--ink-3);
-  -webkit-mask: var(--cycle) center / contain no-repeat;
-  mask: var(--cycle) center / contain no-repeat;
+#conditions small .ico {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.6;
 }
-#conditions button:hover::after {
-  background: var(--papaya-ink);
+#conditions button {
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: var(--row);
+  padding: 0 2px;
+  color: var(--ink-2);
+  border-radius: 0;
+}
+#conditions button + button {
+  margin-left: -1px;
+}
+#conditions small + button {
+  border-radius: 6px 0 0 6px;
+}
+#conditions button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+#conditions button .ico {
+  width: 22px;
+  height: 22px;
+}
+#conditions span {
+  font: 600 13px/1 var(--f-display);
+  letter-spacing: 0.02em;
+}
+#conditions b {
+  font: 600 22px/0.9 var(--f-display);
+  font-variant-numeric: tabular-nums;
+}
+#conditions button:focus-visible {
+  position: relative;
+  z-index: 2; /* ring above the joined neighbours */
+}
+#conditions [aria-checked="true"] {
+  position: relative;
+  z-index: 1;
+  color: var(--papaya-ink);
+  background-color: color-mix(in srgb, var(--papaya) 18%, var(--glass));
+  border-color: var(--papaya);
 }
 #duo {
   margin: calc(var(--gap) / -2) 0 var(--gap);
@@ -988,8 +1048,14 @@ h1 {
   border: 0;
   box-shadow: 0 14px 30px -16px #000;
 }
-#go:hover {
-  background: var(--papaya-hi);
+@media (hover: hover) {
+  #go:hover {
+    background: var(--papaya-hi);
+  }
+  #garage:hover .ico,
+  #settings:hover .ico {
+    color: var(--papaya-ink);
+  }
 }
 #go:active {
   background: #f07a14;
@@ -1002,10 +1068,6 @@ h1 {
 #garage .ico,
 #settings .ico {
   color: var(--ink-3);
-}
-#garage:hover .ico,
-#settings:hover .ico {
-  color: var(--papaya-ink);
 }
 /* Timing readout: labelled cells, white tabular numerals. */
 #record,
@@ -1049,6 +1111,16 @@ footer {
       color 0.18s var(--ease),
       transform 0.18s var(--ease);
   }
+  #formats button,
+  #conditions button {
+    transition:
+      color 0.2s var(--ease),
+      background-color 0.2s var(--ease),
+      border-color 0.2s var(--ease),
+      box-shadow 0.2s var(--ease);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   #venue:hover small .ico,
   #go:hover .ico {
     transform: translateX(3px);
@@ -1071,17 +1143,31 @@ footer {
     display: none;
   }
 }
-/* Short screens: drop the driver tag, and the setup readout when the 2-player note shows. */
+/* Narrow phones and short screens: time and track go icon-only (the words stay for screen
+   readers); lap counts keep "laps" since they are not self-explaining. */
+@media (max-width: 520px), (max-height: 700px) {
+  #sky span,
+  #rain span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Short screens: drop the driver tag, the group labels (so conditions stay one row tall),
+   and the setup readout when the 2-player note shows. */
 @media (max-height: 700px) {
   .tag,
+  #conditions small,
   article:has(#duo:not([hidden])) #spec {
     display: none;
   }
 }
 @media (max-height: 550px) {
   header,
-  #spec,
-  #conditions button::before {
+  #spec {
     display: none;
   }
   article {
