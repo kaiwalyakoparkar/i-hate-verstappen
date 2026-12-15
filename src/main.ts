@@ -86,14 +86,13 @@ document.querySelector("main")!.innerHTML = `
 <section id="menu">
 <header><strong>///</strong> RACE WEEKEND <small>${venue.flag} &nbsp; ${venue.gp.toUpperCase()}</small></header>
 <article>
-
 <h1>SAN <em>GP</em></h1>
-<div class="tag"><b>27</b> MORRIS　<i></i>　${team.toUpperCase()}</div>
-<button id="venue"><svg id="outline" viewBox="0 0 96 66"></svg><small>SELECT CIRCUIT　⌄</small><br>${venue.gp}<div>${venue.name} · ${(L / 1000).toFixed(2)} km</div></button>
-<div class="pair" id="formats"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
-<div class="pair" id="conditions"><button id="sky"></button><button id="rain"></button><button id="laps"></button></div>
-<div id="duo">Morris · WASD　 /　 Hale · Arrows<br>First teammate across the line wins.</div>
-<div class="pair"><button id="go">Drive <span>↗</span></button><button id="garage">Garage</button><button id="settings">Settings</button></div>
+<div class="tag"><b>27</b>Morris<i></i>${team}</div>
+<button id="venue"><b>${venue.name}</b><div>${venue.gp} · ${(L / 1000).toFixed(3)} km</div><small>Select circuit<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></small><svg id="outline" viewBox="0 0 96 66" aria-hidden="true"></svg></button>
+<div class="pair" id="formats" role="group" aria-label="Format"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
+<div class="pair" id="conditions" role="group" aria-label="Conditions"><button id="sky" data-label="Time"></button><button id="rain" data-label="Track"></button><button id="laps" data-label="Distance"></button></div>
+<div id="duo">Morris · WASD / Hale · Arrows<br>First teammate across the line wins.</div>
+<div class="actions"><button id="go">Drive<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button id="garage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg>Garage</button><button id="settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4m-6 4v4m8 4v4"/></svg>Settings</button></div>
 <div id="record"></div>
 <div id="spec"></div>
 </article><footer>${disclaimer}</footer></section>
@@ -183,33 +182,33 @@ function refresh() {
       String(id === (!opt.race ? "solo" : opt.split ? "versus" : "mode")),
     );
   $("laps").hidden = !opt.race;
-  $("laps").textContent =
-    opt.laps + " lap" + (opt.laps === 1 ? "" : "s") + " ⇄";
+  $("laps").textContent = opt.laps + " lap" + (opt.laps === 1 ? "" : "s");
   $("duo").hidden = !opt.split;
   $("hint").textContent = opt.split
     ? "MORRIS　WASD · R RESET　　 HALE　ARROWS · P RESET　　 ESC PAUSE"
     : "W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE BOOST　 C CAMERA　 T TIMING　 ESC PAUSE";
   $("hud").classList.toggle("split", opt.split);
-  $("sky").textContent = opt.time + " ⇄";
-  $("rain").textContent = opt.wet ? "Rain ⇄" : "Dry ⇄";
-  $("record").textContent = opt.race
-    ? opt.split
-      ? "2 LOCAL DRIVERS　/　18 AI"
-      : "19 AI RIVALS　/　10 TEAMS"
-    : best
-      ? "BEST LAP   " + fmt(best.time)
-      : "PERSONAL BEST    —:——.———";
-  $("spec").textContent =
-    opt.tyre.toUpperCase() +
-    "  /  " +
-    opt.pressure +
-    " PSI    •    WINGS " +
-    opt.frontWing +
-    "–" +
-    opt.wing +
-    "    •    " +
-    opt.spokes +
-    " SPOKES";
+  // Field labels (data-label) and the cycle icon are drawn in CSS.
+  $("sky").textContent = opt.time;
+  $("rain").textContent = opt.wet ? "Rain" : "Dry";
+  // The best lap for this circuit shows in every mode; races add the grid.
+  $("record").innerHTML =
+    "<div><small>Personal best</small><b>" +
+    (best ? fmt(best.time) : "—:——.———") +
+    "</b></div>" +
+    (opt.race
+      ? "<div><small>Grid</small>" +
+        (opt.split ? "2 local drivers / 18 AI" : "19 AI rivals / 10 teams") +
+        "</div>"
+      : "");
+  $("spec").innerHTML = [
+    ["Tyre", opt.tyre],
+    ["Pressure", opt.pressure + " psi"],
+    ["Wings", opt.frontWing + "–" + opt.wing],
+    ["Spokes", opt.spokes],
+  ]
+    .map(([k, v]) => "<div><small>" + k + "</small>" + v + "</div>")
+    .join("");
   line.visible = false;
   ghost.visible = false;
   bots.forEach((b) => (b.g.visible = false));
