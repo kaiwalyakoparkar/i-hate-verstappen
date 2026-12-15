@@ -185,12 +185,7 @@ const teamCars = new Map<string, any>(),
   ownCars = new Map<string, any>();
 let second = new Car(),
   secondValid = true;
-const tags = bots.map(() => $("tags").appendChild(document.createElement("div")));
-const paintTags = () =>
-  tags.forEach(
-    (tag, i) => (tag.style.borderLeft = "3px solid " + entries[i]?.team.css),
-  );
-paintTags();
+const tags: HTMLElement[] = [];
 let state = "menu",
   p = new Car(),
   speeds = profile(false),
@@ -384,7 +379,6 @@ function start() {
   entries = view
     ? others.map((q) => ({ name: q.name, team: seatTeam(q) }))
     : botEntries;
-  paintTags();
   for (const b of aiBots) b.g.visible = false;
   board = new Timing(
     opt.laps,
@@ -881,41 +875,80 @@ function delta() {
   let gap = elapsed - lapStart - a / 25;
   return "<br>Δ " + (gap >= 0 ? "+" : "") + gap.toFixed(2) + " s";
 }
-function drawTags() {
+type Tagged = { s: number; g: any; name: string; css: string };
+// Rivals as seen from one driver: split screen swaps Hale's car for Morris's.
+function rivalsOf(viewer: "p" | "second"): Tagged[] {
+  if (!opt.race) return [];
+  const list = bots
+    .map((b, i) => ({ s: b.s, g: b.g, name: entries[i].name, css: entries[i].team.css }))
+    .filter((_, i) => viewer === "p" || bots[i] !== mate);
+  if (viewer === "second")
+    list.push({ s: p.s, g: player, name: playerEntry.name, css: playerEntry.team.css });
+  return list;
+}
+// Tags for the viewport [x0, x0 + w) from the camera as it stands: a tag
+// over cars up to 85 m ahead, and for cars tailing within 40 m or alongside
+// an arrow in their colour, on a ring round your car, pointing at them.
+// `used` counts tags already placed this frame by an earlier viewport.
+let tagsUsed = 0;
+function drawTags(me: number, body: any, rivals: Tagged[], x0: number, w: number, used = 0) {
   const taken: { x: number; y: number }[] = [];
-  bots.forEach((b, i) => {
-    const el = tags[i],
-      dist = b.s - p.s;
-    el.hidden = true;
-    if (
-      opt.split ||
-      !opt.race ||
-      !b.g.visible ||
-      dist < 3 ||
-      dist > 85 ||
-      taken.length >= 3
-    )
-      return;
-    const pt = b.g.position.clone();
+  let ahead = 0,
+    rear = 0;
+  for (const r of rivals) {
+    const dist = r.s - me;
+    if (!r.g.visible || dist > 85 || dist < -40) continue;
+    const pt = r.g.position.clone();
     pt.y += 1.62;
-    pt.project(cam);
-    const x = ((pt.x + 1) * innerWidth) / 2,
+    let x: number, y: number;
+    if (dist >= 3) {
+      pt.project(cam);
+      x = x0 + ((pt.x + 1) * w) / 2;
       y = ((1 - pt.y) * innerHeight) / 2;
-    if (
-      pt.z > 1 ||
-      pt.z < 0 ||
-      x < 60 ||
-      x > innerWidth - 60 ||
-      y < 60 ||
-      taken.some((q) => Math.abs(q.x - x) < 116 && Math.abs(q.y - y) < 25)
-    )
-      return;
-    taken.push({ x, y });
+      if (
+        ahead >= 3 ||
+        pt.z > 1 ||
+        pt.z < 0 ||
+        x < x0 + 60 ||
+        x > x0 + w - 60 ||
+        y < 60 ||
+        taken.some((q) => Math.abs(q.x - x) < 116 && Math.abs(q.y - y) < 25)
+      )
+        continue;
+      ahead++;
+      taken.push({ x, y });
+    } else {
+      if (rear >= 4) continue;
+      rear++;
+      // Their offset from your car in camera axes (+x screen right, +z
+      // back), so the arrow is right for every camera.
+      const rel = pt
+        .sub(body.position)
+        .applyQuaternion(cam.quaternion.clone().invert());
+      const a = clamp(Math.atan2(rel.x, rel.z), -1.75, 1.75);
+      x = x0 + w / 2 + w * 0.28 * Math.sin(a);
+      y = innerHeight * (0.62 + 0.27 * Math.cos(a));
+    }
+    const el = (tags[used++] ??= $("tags").appendChild(document.createElement("div")));
     el.hidden = false;
+    el.className = dist < 3 ? "rear" : "";
     el.style.left = x + "px";
     el.style.top = y + "px";
-    el.textContent = entries[i].name + "  " + Math.round(dist) + " m";
-  });
+    if (dist < 3) {
+      // Nearer cars get a bigger arrow.
+      const a = Math.atan2(x - x0 - w / 2, y - innerHeight * 0.62);
+      el.textContent = "▼";
+      el.style.borderLeft = "";
+      el.style.color = r.css;
+      el.style.transform = `translate(-50%, -50%) rotate(${-a}rad) scale(${1.4 + dist / 57})`;
+    } else {
+      el.textContent = r.name + "  " + Math.round(dist) + " m";
+      el.style.borderLeft = "3px solid " + r.css;
+      el.style.color = el.style.transform = "";
+    }
+  }
+  for (const el of tags.slice(used)) el.hidden = true;
+  return used;
 }
 function render(t: number, deltaTime: number) {
   cam.clearViewOffset();
@@ -1017,7 +1050,7 @@ function render(t: number, deltaTime: number) {
     cam.rotateZ(0.00059 * p.side);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    drawTags();
+    tagsUsed = drawTags(p.s, player, rivalsOf("p"), 0, opt.split ? Math.floor(innerWidth / 2) : innerWidth);
     trails(p, player, bots, opt.wet, deltaTime);
     if (opt.sound) {
       audio.pack(p, opt.race ? bots.filter((b) => b.g.visible) : [], elapsed);
@@ -1092,6 +1125,7 @@ function render(t: number, deltaTime: number) {
     cam.fov = 55 + second.v * 0.05;
     cam.updateProjectionMatrix();
     draw(t, second.v, true);
+    drawTags(second.s, mate.g, rivalsOf("second"), w, innerWidth - w, tagsUsed);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, innerWidth, h);
     const place =

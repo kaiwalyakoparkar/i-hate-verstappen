@@ -508,6 +508,13 @@ article:has(#netRow:not([hidden])) #go {
   font: 700 12px monospace;
   white-space: pre;
 }
+/* Tail arrow: a car behind or alongside, in its colour, pointing at it. */
+#tags .rear {
+  background: none;
+  padding: 0;
+  font: 26px/1 sans-serif;
+  text-shadow: 0 0 2px #000, 0 0 4px #000;
+}
 #second {
   display: none;
 }
