@@ -4,8 +4,268 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>San GP</title>
+  <style>
+    /* Boot screen: inline so it paints before the bundle; main.ts replaces <main>. */
+    #boot {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      grid-template-columns: minmax(320px, 36%) 1fr;
+      align-items: center;
+      padding: max(5vh, env(safe-area-inset-top)) max(6vw, env(safe-area-inset-right))
+        max(5vh, env(safe-area-inset-bottom)) max(6vw, env(safe-area-inset-left));
+      background: radial-gradient(70% 80% at 72% 50%, #121722 0%, transparent 70%), #07090d;
+      color: #fff;
+      font: 600 15px Arial, sans-serif;
+      user-select: none;
+    }
+    #boot::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(#ffffff06 1px, transparent 1px) 0 0 / 48px 48px,
+        linear-gradient(90deg, #ffffff06 1px, transparent 1px) 0 0 / 48px 48px;
+      mask-image: radial-gradient(60% 70% at 70% 50%, #000, transparent);
+    }
+    #boot header {
+      position: absolute;
+      top: max(5.5%, env(safe-area-inset-top));
+      left: max(6vw, env(safe-area-inset-left));
+      letter-spacing: 3px;
+    }
+    #boot header b {
+      color: #ff8319;
+      font: bold italic 24px Arial, sans-serif;
+      letter-spacing: 0;
+      margin-right: 6px;
+    }
+    #boot .info {
+      position: relative;
+      z-index: 1;
+    }
+    #boot h1 {
+      margin: 0;
+      white-space: nowrap;
+      font: italic 1000 clamp(60px, 7.5vw, 96px) / 0.9 Arial, sans-serif;
+      letter-spacing: -0.075em;
+      transform: scaleX(0.86);
+      transform-origin: left;
+    }
+    #boot em {
+      color: #ff8319;
+      font-style: inherit;
+    }
+    #boot .gp,
+    #boot .status,
+    #boot small {
+      font: bold 12px monospace;
+      letter-spacing: 1.4px;
+      color: #9aa3b2;
+      text-transform: uppercase;
+    }
+    #boot .gp {
+      margin: 10px 0 0;
+    }
+    #boot .gp b {
+      color: #fff;
+    }
+    #boot .clock {
+      margin-top: clamp(24px, 5vh, 44px);
+    }
+    #boot small {
+      display: block;
+      font-size: 11px;
+      letter-spacing: 2px;
+    }
+    #boot .time {
+      font: italic 800 clamp(40px, 4.6vw, 64px) / 1 Arial, sans-serif;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      transition: color 0.2s;
+    }
+    #boot .time.best {
+      color: #b98cff;
+    }
+    #boot .sectors {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      max-width: 360px;
+      margin-top: 14px;
+    }
+    #boot .sectors div {
+      padding: 9px 10px 8px;
+      background: #0f131b;
+      border-top: 3px solid #232a36;
+      font: bold 11px monospace;
+      letter-spacing: 1px;
+      color: #6f7888;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    #boot .sectors span {
+      display: block;
+      margin-top: 4px;
+      font: italic 700 15px Arial, sans-serif;
+      font-variant-numeric: tabular-nums;
+      color: #c9d0db;
+    }
+    #boot .sectors .g { border-color: #31e27d; color: #31e27d; }
+    #boot .sectors .p { border-color: #b98cff; color: #b98cff; }
+    #boot .sectors .y { border-color: #ffd23f; color: #ffd23f; }
+    #boot .status {
+      margin: clamp(20px, 4vh, 34px) 0 0;
+    }
+    #boot svg {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-height: 86vh;
+      overflow: visible;
+    }
+    #boot svg text {
+      font: bold 11px monospace;
+      letter-spacing: 1px;
+      fill: #6f7888;
+    }
+    @media (orientation: portrait) {
+      #boot {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr auto;
+        padding-top: max(16vh, env(safe-area-inset-top));
+      }
+      #boot::before {
+        mask-image: radial-gradient(70% 40% at 50% 50%, #000, transparent);
+      }
+      #boot .info { display: contents; }
+      #boot .head { grid-row: 1; }
+      #boot svg { grid-row: 2; max-height: 44vh; }
+      #boot .foot { grid-row: 3; }
+    }
+    @media (orientation: landscape) and (max-height: 480px) {
+      #boot header { display: none; }
+      #boot h1 { font-size: 48px; }
+      #boot .clock { margin-top: 14px; }
+      #boot .time { font-size: 36px; }
+      #boot .status { margin-top: 12px; }
+    }
+  </style>
   <body style="background: #101114; color: white">
-    <main>Loading San GP…</main>
+    <main>
+      <div id="boot">
+        <header><b>///</b> RACE WEEKEND</header>
+        <div class="info">
+          <div class="head">
+            <h1>SAN <em>GP</em></h1>
+            <p class="gp"><b id="bootName"></b> · <span id="bootGp"></span></p>
+          </div>
+          <div class="foot">
+            <div class="clock">
+              <small id="bootLap">Installation lap</small>
+              <div class="time" id="bootTime">0:00.000</div>
+            </div>
+            <div class="sectors">
+              <div id="bootS1">S1<span>--.---</span></div>
+              <div id="bootS2">S2<span>--.---</span></div>
+              <div id="bootS3">S3<span>--.---</span></div>
+            </div>
+            <p class="status" role="status">Loading circuit</p>
+            <noscript><p class="status">San GP needs JavaScript to run.</p></noscript>
+          </div>
+        </div>
+        <svg id="bootMap" aria-hidden="true">
+          <defs>
+            <path id="bootTrk" pathLength="1000" />
+            <filter id="bootGlow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="4" />
+            </filter>
+          </defs>
+          <use href="#bootTrk" fill="none" stroke="#1a1f29" stroke-width="20" stroke-linejoin="round" />
+          <use href="#bootTrk" fill="none" stroke="#0b0e14" stroke-width="15" stroke-linejoin="round" />
+          <use href="#bootTrk" fill="none" stroke="#ffffff22" stroke-width="1.2" stroke-dasharray="3 9" />
+          <use href="#bootTrk" fill="none" stroke="#ff8319" stroke-opacity=".55" stroke-width="3" stroke-linecap="round" stroke-dasharray="1000 1000">
+            <animate attributeName="stroke-dashoffset" values="1000;0" dur="6s" repeatCount="indefinite" />
+          </use>
+          <g fill="none" stroke-linecap="round">
+            <use href="#bootTrk" stroke="#ff8319" stroke-opacity=".25" stroke-width="10" filter="url(#bootGlow)" stroke-dasharray="110 890">
+              <animate attributeName="stroke-dashoffset" values="110;-890" dur="6s" repeatCount="indefinite" />
+            </use>
+            <use href="#bootTrk" stroke="#ffb066" stroke-width="5" stroke-dasharray="45 955">
+              <animate attributeName="stroke-dashoffset" values="45;-955" dur="6s" repeatCount="indefinite" />
+            </use>
+          </g>
+          <g id="bootMarks"></g>
+          <g>
+            <circle r="9" fill="#ff8319" opacity=".35" filter="url(#bootGlow)" />
+            <circle r="4.5" fill="#fff" />
+            <animateMotion dur="6s" repeatCount="indefinite"><mpath href="#bootTrk" /></animateMotion>
+          </g>
+        </svg>
+      </div>
+    </main>
+    <script id="boot-clock">
+      (() => {
+        // [name, grand prix, viewBox, outline]: generated from src/courses.ts by
+        // `node --experimental-strip-types loader.test.mjs --write`; the test keeps it in sync.
+        const C = {"britain":["Westfield","British Grand Prix","137 11 303 374","M355.7,264.7L355.7,258.2L355.7,251.7L355.7,245.1L355.7,238.6L355.7,232.1L355.7,225.5L355.7,219.0L355.7,212.5L355.7,205.9L355.7,199.4L355.2,192.9L354.6,186.4L354.3,179.9L355.0,173.4L357.2,167.3L360.4,161.6L364.2,156.3L368.4,151.3L373.1,146.7L378.0,142.5L383.7,139.3L389.8,137.0L396.0,134.9L402.1,132.6L407.8,129.4L412.2,124.6L415.2,118.9L417.4,112.7L418.9,106.4L419.5,99.9L418.6,93.4L414.7,88.4L408.8,85.5L402.6,83.7L396.1,82.7L389.6,82.4L383.1,83.1L377.6,86.3L374.2,91.8L371.1,97.6L366.8,102.5L361.2,105.8L355.2,108.4L349.1,110.5L342.7,112.1L336.3,113.1L329.8,113.5L323.3,113.1L316.8,112.0L310.5,110.3L304.4,108.2L298.3,105.7L292.4,103.0L286.5,100.1L280.8,96.9L275.2,93.7L269.6,90.2L264.5,86.2L259.6,81.8L254.9,77.3L250.4,72.6L245.9,67.8L241.5,63.0L237.1,58.2L232.6,53.5L228.0,48.8L223.3,44.3L218.3,40.1L213.0,36.3L207.2,33.4L200.9,31.7L194.4,31.0L187.9,31.1L181.4,31.9L175.0,33.4L169.0,35.8L163.5,39.3L159.6,44.5L157.4,50.7L156.5,57.1L156.5,63.6L157.2,70.1L158.7,76.5L161.3,82.4L165.5,87.4L170.4,91.7L175.7,95.6L181.0,99.4L186.3,103.2L191.4,107.2L196.1,111.8L199.7,117.2L200.5,123.6L198.8,129.9L196.0,135.8L193.0,141.6L190.4,147.6L189.2,154.0L191.5,160.0L196.0,164.7L201.2,168.6L206.6,172.4L211.7,176.3L216.0,181.2L217.8,187.4L216.8,193.8L214.8,200.0L212.7,206.2L211.5,212.6L212.7,219.0L216.1,224.5L220.5,229.3L225.2,233.8L229.7,238.5L233.8,243.7L237.2,249.3L240.2,255.0L243.1,260.9L245.8,266.8L248.5,272.8L251.1,278.8L253.8,284.7L256.5,290.7L259.2,296.6L262.1,302.4L265.2,308.2L268.5,313.9L272.1,319.3L275.9,324.6L279.8,329.8L283.8,335.0L288.0,340.0L292.3,344.9L296.8,349.6L301.6,354.1L306.7,358.1L312.3,361.4L318.4,363.7L324.8,364.9L331.4,365.0L337.8,364.2L344.2,362.6L350.2,360.2L355.8,356.9L361.0,352.9L365.8,348.4L369.8,343.3L372.5,337.4L371.7,331.1L368.0,325.7L363.7,320.8L359.6,315.8L356.3,310.1L354.7,303.8L354.2,297.3L354.2,290.8L354.6,284.3L355.1,277.8L355.6,271.2L355.7,264.7Z"],"italy":["Bosco Reale","Italian Grand Prix","190 11 196 374","M351.7,273.3L351.7,267.2L351.7,261.1L351.7,255.0L351.7,248.9L351.7,242.8L351.7,236.6L351.7,230.5L351.7,224.4L351.7,218.3L351.7,212.2L351.7,206.1L351.7,200.0L351.6,193.9L351.4,187.8L351.1,181.6L350.7,175.5L350.3,169.5L349.9,163.3L349.7,157.2L349.7,151.1L350.0,145.0L350.9,139.0L352.9,133.2L356.5,128.3L360.7,123.9L364.6,119.2L366.1,113.3L365.6,107.3L363.8,101.4L361.5,95.8L358.8,90.3L355.8,85.0L352.5,79.8L349.1,74.7L345.5,69.8L341.8,65.0L337.8,60.3L333.6,55.8L329.2,51.6L324.5,47.7L319.6,44.0L314.5,40.7L309.2,37.6L303.7,35.0L298.0,32.9L292.0,31.5L286.0,31.0L279.8,31.2L273.8,32.1L267.9,33.7L262.1,35.8L256.7,38.5L251.8,42.1L247.4,46.4L243.4,51.0L239.6,55.8L235.8,60.6L231.7,65.1L227.2,69.2L222.2,72.8L217.3,76.4L212.7,80.4L209.9,85.8L209.9,91.9L211.6,97.8L213.8,103.4L216.6,108.9L220.3,113.7L224.4,118.3L228.3,123.0L231.5,128.1L233.7,133.9L235.0,139.8L235.8,145.9L236.2,152.0L236.2,158.1L235.7,164.2L234.6,170.2L232.0,175.7L228.8,180.9L225.9,186.3L224.7,192.2L225.0,198.3L226.1,204.3L228.2,210.1L232.2,214.6L238.2,215.5L244.2,214.6L250.0,212.8L255.7,210.6L261.3,208.0L266.6,205.1L271.9,201.9L276.5,198.0L280.6,193.4L284.2,188.5L287.7,183.5L291.1,178.4L294.6,173.4L298.3,168.5L302.6,164.2L308.2,162.2L313.9,164.2L318.6,168.1L321.8,173.3L322.6,179.3L322.0,185.4L320.7,191.4L319.1,197.3L317.4,203.1L315.6,209.0L313.5,214.7L311.2,220.4L308.6,225.9L306.0,231.5L303.4,237.0L300.7,242.4L297.9,247.9L295.2,253.4L292.6,258.9L289.9,264.4L287.3,269.9L284.9,275.5L282.6,281.2L280.4,286.9L278.6,292.8L277.3,298.7L276.3,304.7L275.6,310.8L275.2,316.9L275.4,323.0L276.2,329.1L277.8,335.0L280.2,340.6L283.3,345.8L287.0,350.7L291.2,355.2L295.9,359.1L301.1,362.2L306.9,364.2L312.9,365.0L319.0,365.0L325.1,364.3L331.0,362.8L336.6,360.3L341.2,356.3L344.7,351.3L347.4,345.8L349.5,340.1L351.2,334.2L352.5,328.2L353.2,322.2L353.4,316.1L353.3,310.0L353.1,303.8L352.7,297.7L352.4,291.6L352.0,285.5L351.8,279.4L351.7,273.3Z"],"bahrain":["Dune Valley","Bahrain Grand Prix","145 11 285 374","M167.4,264.7L167.4,255.9L167.4,247.1L167.4,238.3L167.4,229.6L167.4,220.8L167.4,212.0L167.4,203.2L167.4,194.4L167.4,185.7L167.4,176.9L167.4,168.1L167.2,159.3L166.7,150.5L166.1,141.8L165.6,133.0L165.3,124.2L165.4,115.5L166.2,106.7L168.0,98.1L170.7,89.8L174.1,81.7L178.6,74.1L185.0,68.2L193.6,67.1L202.0,69.3L209.7,73.5L215.1,80.3L217.7,88.7L219.8,97.2L223.0,105.4L228.2,112.4L234.5,118.5L241.3,124.1L248.4,129.3L255.7,134.1L263.2,138.6L271.0,142.8L279.0,146.3L287.4,148.9L296.1,150.4L304.8,150.0L312.5,146.0L317.6,138.9L321.0,130.8L323.0,122.3L323.0,113.6L320.0,105.3L316.0,97.5L311.9,89.7L308.9,81.5L308.3,72.8L309.2,64.0L311.3,55.5L315.0,47.6L320.9,41.2L328.5,36.7L336.7,33.7L345.3,31.8L354.0,31.0L362.8,31.7L371.3,33.8L379.6,36.7L387.5,40.3L395.0,44.9L401.6,50.8L405.3,58.6L405.5,67.3L403.8,75.9L401.4,84.4L398.9,92.8L395.4,100.9L391.3,108.6L386.9,116.2L382.5,123.8L378.3,131.5L374.5,139.4L371.7,147.7L371.0,156.4L373.0,165.0L376.3,173.1L379.5,181.2L380.9,189.9L378.5,198.3L374.4,206.1L369.1,213.0L362.5,218.7L354.3,221.5L345.7,219.7L337.7,216.2L329.9,212.1L322.1,208.0L314.0,204.6L305.5,202.9L296.7,203.1L288.0,204.3L279.4,206.3L271.2,209.3L264.0,214.3L259.7,221.9L258.2,230.5L260.3,238.9L266.3,245.2L273.8,249.9L281.6,253.8L289.6,257.4L297.7,260.9L305.6,264.6L313.8,267.7L322.2,270.4L330.6,272.8L339.1,275.1L347.6,277.4L356.1,279.8L364.5,282.3L372.8,285.1L380.9,288.5L388.6,292.6L395.4,298.2L401.2,304.8L405.9,312.2L409.4,320.2L410.7,328.9L408.9,337.4L404.6,345.0L398.5,351.4L391.2,356.2L383.0,359.4L374.5,361.4L365.8,362.7L357.1,363.6L348.3,364.2L339.5,364.7L330.8,364.9L322.0,365.0L313.2,365.0L304.4,364.8L295.7,364.6L286.9,364.2L278.1,363.8L269.3,363.2L260.6,362.6L251.8,361.9L243.1,361.1L234.4,360.1L225.6,359.0L217.0,357.7L208.3,356.0L199.8,354.0L191.4,351.4L183.6,347.5L176.9,341.8L172.5,334.3L169.9,325.9L168.3,317.2L167.0,308.6L166.5,299.8L166.5,291.0L166.9,282.2L167.3,273.5L167.4,264.7Z"],"japan":["Asahi Hills","Japanese Grand Prix","120 11 336 374","M141.9,242.0L141.9,232.0L141.9,222.0L141.9,212.1L141.9,202.1L141.9,192.2L141.9,182.2L141.9,172.3L141.9,162.3L141.9,152.3L141.9,142.4L141.5,132.4L140.7,122.5L140.1,112.6L140.1,102.6L141.3,92.7L143.9,83.1L147.1,73.7L150.8,64.5L155.2,55.5L160.5,47.1L167.0,39.6L175.4,34.3L185.0,31.7L194.9,31.0L204.9,31.8L214.5,34.2L223.4,38.6L231.1,45.0L237.7,52.4L243.4,60.5L248.5,69.1L252.7,78.1L255.7,87.6L256.7,97.5L255.1,107.3L251.9,116.7L247.4,125.6L242.2,134.1L236.0,141.8L228.3,148.2L220.1,153.8L211.8,159.3L203.9,165.3L197.4,172.8L194.4,182.3L193.9,192.2L195.5,202.0L199.7,210.9L208.0,216.1L217.9,217.7L227.8,218.5L237.6,219.8L246.9,223.4L253.0,231.2L256.3,240.5L258.9,250.1L262.5,259.4L269.1,266.8L277.2,272.6L286.0,277.2L295.5,280.3L305.4,280.8L314.8,277.7L323.2,272.3L330.7,265.8L337.3,258.4L342.5,249.9L344.8,240.3L342.5,230.7L338.4,221.6L333.7,212.8L329.3,203.9L325.9,194.6L325.1,184.7L327.7,175.1L332.2,166.2L337.5,157.8L342.9,149.4L347.8,140.7L351.3,131.4L352.0,121.6L350.0,111.8L346.8,102.4L343.5,93.0L341.4,83.3L342.5,73.4L346.1,64.2L350.9,55.5L357.0,47.6L364.7,41.4L374.4,39.5L384.1,41.5L393.3,45.2L401.8,50.4L409.5,56.7L415.9,64.3L420.8,73.0L424.4,82.2L427.3,91.8L429.5,101.5L431.3,111.3L432.7,121.1L433.9,131.0L434.7,141.0L435.3,150.9L435.7,160.8L435.9,170.8L435.8,180.8L435.5,190.7L434.9,200.7L434.1,210.6L433.2,220.5L432.0,230.4L430.6,240.2L429.1,250.1L427.3,259.9L425.3,269.6L423.0,279.3L420.3,288.9L417.3,298.4L413.7,307.7L409.3,316.6L404.3,325.2L398.3,333.2L391.4,340.4L383.5,346.4L374.9,351.3L365.7,355.2L356.2,358.1L346.5,360.3L336.7,362.1L326.8,363.5L316.9,364.4L307.0,365.0L297.0,365.0L287.1,364.4L277.2,362.9L267.8,359.7L260.9,352.7L256.3,343.8L251.8,335.0L244.0,329.2L234.2,330.3L225.0,334.0L215.9,338.0L206.3,340.8L196.4,340.6L186.7,338.7L177.2,335.6L168.1,331.5L159.7,326.2L152.8,319.1L147.7,310.5L144.1,301.3L141.5,291.6L140.4,281.8L140.5,271.8L141.1,261.9L141.7,251.9L141.9,242.0Z"]};
+        const $ = (id) => document.getElementById(id);
+        const svg = $("bootMap"), trk = $("bootTrk");
+        // Same pick as src/courses.ts `venue`: the hash, else the first circuit.
+        const id = C[location.hash.slice(1)] ? location.hash.slice(1) : Object.keys(C)[0];
+        const [name, gp, box, d] = C[id];
+        $("bootName").textContent = name;
+        $("bootGp").textContent = gp;
+        svg.setAttribute("viewBox", box);
+        trk.setAttribute("d", d);
+        // Start/finish chequer and sector boards, placed along the real outline.
+        const len = trk.getTotalLength();
+        $("bootMarks").innerHTML = [0, 1 / 3, 2 / 3]
+          .map((f, i) => {
+            const p = trk.getPointAtLength(len * f), q = trk.getPointAtLength(len * f + 1);
+            const a = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + 90;
+            const at = `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${a.toFixed(1)})`;
+            return i
+              ? `<line transform="${at}" x1="-12" x2="12" stroke="#ffffff55" stroke-width="1.5"/><text x="${(p.x + 16).toFixed(1)}" y="${(p.y + 4).toFixed(1)}">S${i + 1}</text>`
+              : `<g transform="${at}"><rect x="-11" y="-2" width="22" height="4" fill="#fff"/><path d="M-11-2h5.5v2h-5.5zM0-2h5.5v2H0zM-5.5 0H0v2h-5.5zM5.5 0H11v2H5.5z" fill="#0b0e14"/></g>`;
+          })
+          .join("");
+        // A returning player's saved best on this circuit sets the lap; otherwise an installation lap.
+        let best = 0;
+        try {
+          const wet = JSON.parse(localStorage.sanWeekend || "{}").wet;
+          best = +((localStorage[id + (wet ? "rainLap2" : "dryLap2")] || "").match(/"time":([\d.]+)/) || [])[1] || 0;
+        } catch {}
+        const lapTime = best || 86.417, split = [0.331, 0.337, 0.332].map((s) => lapTime * s);
+        const fmt = (t) => Math.floor(t / 60) + ":" + (t % 60).toFixed(3).padStart(6, "0");
+        const first = best ? "Chasing your best " + fmt(best) : "Installation lap";
+        $("bootLap").textContent = first;
+        const chip = (i, on) => {
+          const el = $("bootS" + (i + 1));
+          el.className = on ? "gpy"[i] : "";
+          el.lastChild.textContent = on ? split[i].toFixed(3) : "--.---";
+        };
+        const draw = (t) => {
+          const lap = Math.floor(t / 6), u = (t % 6) / 6;
+          // Hold the finished lap for a beat, like the timing screens.
+          const hold = lap > 0 && u < 0.14;
+          for (let i = 0; i < 3; i++) chip(i, hold || (i < 2 && u >= (i + 1) / 3));
+          if (lap > 0) $("bootLap").textContent = "Lap " + (lap + 1) + " · last " + fmt(lapTime);
+          $("bootTime").textContent = fmt(hold ? lapTime : u * lapTime);
+          $("bootTime").classList.toggle("best", hold);
+        };
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          svg.pauseAnimations();
+          svg.setCurrentTime(4.2);
+          return draw(4.2);
+        }
+        (function tick() {
+          if (!svg.isConnected) return; // main.ts has taken over <main>
+          draw(svg.getCurrentTime());
+          requestAnimationFrame(tick);
+        })();
+      })();
+    </script>
     <script>if(location.protocol==="file:")location.replace("./San%20GP.html")</script>
     <script type="module" src="./src/main.ts"></script>
   </body>
