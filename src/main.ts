@@ -55,6 +55,7 @@ const opt = {
   ...defaults,
   line: false,
   sound: true,
+  exhaust: 3,
   spokes: 20,
   quality: innerWidth < 800 ? "Mobile" : "High",
   camera: 0,
@@ -73,6 +74,7 @@ for (const k of Object.keys(opt))
       "wet",
       "line",
       "sound",
+      "exhaust",
       "spokes",
       "quality",
       "camera",
@@ -138,6 +140,7 @@ ${Object.keys(labels)
   )
   .join("")}
 <label>AI pace<select id="pace"><option value="0.83">Club</option><option value="1">Sport</option><option value="1.09">Pro</option></select></label>
+<label>Exhaust<select id="exhaust"><option value="0">Engine only</option><option value="1">Deep growl</option><option value="2">High revs</option><option value="3">Rough overrun</option><option value="4">Tunnel echo</option></select></label>
 <label>Camera<select id="camera"><option value="0">Close chase</option><option value="4">Far chase</option><option value="5">Rear wing</option><option value="1">T-cam</option><option value="2">Cockpit</option><option value="3">Nose</option></select></label>
 <label>Graphics<select id=quality><option>Mobile</option><option>High</option><option>Ultra</option></select></label>
 <p>W throttle · S brake · A/D steer · X reverse · Arrow keys also work · Space for boost · Q/E shift · C camera · R recover · Esc pause · T timing · F performance</p>
@@ -327,7 +330,7 @@ pick("rain", (v) => {
 });
 pick("laps", (v) => (opt.laps = +v));
 $("settings").onclick = () => {
-  for (let k of [...Object.keys(labels), "quality", "pace", "camera"])
+  for (let k of [...Object.keys(labels), "quality", "pace", "camera", "exhaust"])
     $(k)[labels[k] ? "checked" : "value"] = opt[k];
   $("panel").showModal();
 };
@@ -335,6 +338,7 @@ $("done").onclick = () => {
   for (let k in labels) opt[k] = $(k).checked;
   opt.pace = +$("pace").value;
   opt.camera = +$("camera").value;
+  opt.exhaust = +$("exhaust").value;
   opt.quality = $("quality").value;
   $("panel").close();
   refresh();
@@ -1099,7 +1103,7 @@ function render(t: number, deltaTime: number) {
     trails(p, player, bots, opt.wet, deltaTime);
     if (opt.sound) {
       audio.pack(p, opt.race ? bots.filter((b) => b.g.visible) : [], elapsed);
-      audio.update(p, opt.wet);
+      audio.update(p, opt.wet, opt.exhaust);
     }
 
     lights(elapsed, opt.sound);

@@ -1,3 +1,4 @@
+import { overrunSample } from "./exhaust.ts";
 import { monza } from "./monza.ts";
 import type { Car } from "./sim";
 
@@ -11,9 +12,10 @@ type Rival = {
   cutoff: number;
 };
 type Loop = { pcm: Float32Array; seconds: number };
-type Sample = { hz: number; motor: Loop; idle: Loop; track?: Loop };
+type Sample = { hz: number; motor: Loop; idle: Loop; track?: Loop; overrun?: Loop };
 type State = {
   pack?: Rival[];
+  pattern?: number;
   rpm: number;
   gear: number;
   speed: number;
@@ -155,10 +157,45 @@ function engine(rate: number) {
       }
     }
   }
-  // Only acceleration uses the trackside recording. On lift and braking,
-  // follow the simulated engine speed and rev-match each downshift.
+  // Body and upper harmonics share the motor's pitch curve. The separate
+  // off-throttle recording adds turbulent flow, never a triggered impact.
+  let flow = motor, flowPos = 16, lowPos = 16, midPos = 16;
+  let pressure = 0, flutter = 1, target = 1, cycles = 0;
+  let bass = 0, throat = 0, texture = 0, breath = 0;
+  const lowCut = pole(300), midCut = pole(850), textureCut = pole(540);
+  const swell = ease(0.035), decay = ease(0.11), soften = ease(0.012);
+  const chamber = pipe(0.0067, 0.47, 750);
+  const tunnelL = pipe(0.162, 0.32, 1550);
+  const tunnelR = pipe(0.207, 0.31, 1700);
+  // Low octave, upper octave, flow, uneven firing, distant reflections.
+  const tones = [
+    [0, 0, 0, 0, 0],
+    [0.72, 0.24, 0.23, 0.21, 0.14],
+    [0.22, 0.64, 0.22, 0.15, 0.19],
+    [0.63, 0.39, 1.02, 0.74, 0.27],
+    [0.60, 0.40, 0.43, 0.34, 0.39],
+  ];
+  let tone = tones[3];
+  // Uneven groups of firing cycles give the exhaust a rolling growl.
+  // A downshift adds one rounded pulse through the same chamber and echoes.
+  let rough = true, roll = 0, pulseTime = 1, pulseGain = 0, pulseHz = 0;
+  const pulseCut = pole(650);
+  let pulseAir = 0;
+  function softPop() {
+    if (pulseTime >= 0.115) return 0;
+    const t = pulseTime;
+    pulseTime += 1 / rate;
+    if (t < 0) return 0;
+    const envelope = (1 - Math.exp(-t * 520)) * Math.exp(-t * 50);
+    const phase = tau * (pulseHz * t + 1.65 * (1 - Math.exp(-t * 93)));
+    return pulseGain * (1 - gas) * envelope *
+      (Math.sin(phase) + 0.29 * Math.sin(phase * 2) + 1.4 * pulseAir + texture);
+  }
   // Keep tails alive across quick shifts without allocating in the render loop.
   let track = new Float32Array(0);
+  // Keep the low note in the mix until the loaded engine takes over.
+  const pickup = ease(0.16);
+  let drive = 0;
   const shots = Array.from({ length: 6 }, () => ({
     p: 0, end: 0, step: 1, gain: 0, attack: 0,
   }));
@@ -180,32 +217,47 @@ function engine(rate: number) {
       if (v.p >= v.end) continue;
       const k = Math.floor(v.p);
       const x = track[k] + (track[k + 1] - track[k]) * (v.p - k);
-      v.attack = Math.min(1, v.attack + 220 / rate);
-      const fade = Math.min(v.attack, (v.end - v.p) * 16 / rate);
-      sum += x * fade * v.gain * (gas * chop);
+      v.attack = Math.min(1, v.attack + 2.6 / rate);
+      const xfade = Math.min(v.attack, (v.end - v.p) * 4 / rate);
+      const fade = xfade * xfade * (3 - 2 * xfade);
+      sum += x * fade * v.gain * (drive * chop);
       v.p += v.step;
     }
     return sum;
   }
   function load(sample: Sample) {
+    if (sample.overrun) {
+      flow = loop(sample.overrun);
+      flowPos = flow.end - flow.span;
+    }
     if (sample.track) track = sample.track.pcm;
     hz = sample.hz;
     motor = loop(sample.motor);
     idle = loop(sample.idle);
     pos = motor.end - motor.span;
     idlePos = idle.end - idle.span;
+    lowPos = midPos = pos;
     for (const v of nearby) v.pos = pos + v.offset * motor.span;
   }
   function set(next: State) {
+    tone = tones[next.pattern ?? 3] ?? tones[3];
+    rough = tone === tones[3];
     if (next.gas >= 0.6 && s.gas < 0.6 && cooldown <= 0) {
-      accent(0.06, 2.03, 0.48);
+      if (!shots.some(v => v.p < v.end)) accent(0.06, 2.03, 0.29);
       cooldown = 0.85;
     }
     if (next.gear !== gear) {
       if (next.gear > gear) cut = 0.052;
-      else blip = 0.095;
+      else {
+        blip = 0.135;
+        if (rough && next.speed > 9 && next.gas < 0.38 && pulseTime >= 0.115) {
+          pulseTime = -0.102;
+          pulseGain = 0.39 + 0.11 * clip(next.brake) + 0.06 * noise();
+          pulseHz = 84 + rpm / 425 + 6 * noise();
+        }
+      }
+      thump = next.gear > gear ? 0.6 : 0.085;
       gear = next.gear;
-      thump = 0.6;
     }
     if (s.gas >= 0.48 && next.gas < 0.48 && rpm > 5900) {
       lift = 0.32;
@@ -250,22 +302,27 @@ function engine(rate: number) {
       grass += (atGrass - grass) * fast;
       gravel += (atGravel - gravel) * fast;
       gas += (s.gas - gas) * fast;
+      drive += (gas - drive) * (gas > drive ? pickup : fast);
       cut = Math.max(0, cut - 1 / rate);
       blip = Math.max(0, blip - 1 / rate);
       cooldown -= 1 / rate;
       lift = Math.max(0, lift - 1 / rate);
-      const load = cut > 0 ? 0.03 : blip > 0 ? 0.91 : gas;
-      rpm += (s.rpm + blip * 9300 - rpm) * (blip || cut ? fast : follow);
+      // A rounded throttle blip avoids a square-edged attack on the gear change.
+      const match = blip > 0 ? Math.sin(Math.PI * blip / 0.135) ** 2 : 0;
+      const load = cut > 0 ? 0.03 : drive + (1 - drive) * match * 0.65;
+      rpm += (s.rpm + match * 755 - rpm) * (cut ? fast : follow);
       const rev = rpm / 14000,
         velocity = speed / 90;
       // Per-firing events the recording can't know about: limiter, shift
-      // cut, overrun misfires and pops.
+      // cut and uneven combustion on overrun.
       fire += rpm / (20 * rate);
       if (fire >= 1) {
         fire -= 1;
         gate = cut > 0.01 ? 0.4 : rpm > 13950 && noise() > 0.05 ? 0.08 : 1;
-        if (load < 0.09 && noise() > 0.55) gate *= 0.3;
-        if (lift > 0 && noise() > 1 - 0.33 * lift) gate = 0.06;
+        if (--cycles <= 0) {
+          cycles = 12 + Math.floor(9 * (noise() + 1));
+          target = 1 + tone[3] * noise();
+        }
       }
       chop += (gate - chop) * snap;
       const ratio = rpm / 20 / hz;
@@ -274,7 +331,11 @@ function engine(rate: number) {
       const raw = read(motor, pos),
         idling = clip((6000 - rpm) / 1800);
       dark += (raw - dark) * darkCut;
-      level += ((0.3 + 0.7 * load) * (0.55 + 0.45 * rev) - level) * fast;
+      // Sustain the idle loop while rolling through a hairpin. Leave parked
+      // idle and the high-RPM braking mix at their original levels.
+      const rolling = clip((speed - 1) / 5);
+      const floor = 0.3 + 0.2 * rolling * idling;
+      level += ((floor + (1 - floor) * load) * (0.55 + 0.45 * rev) - level) * fast;
       // Played faster than recorded, darken above ~900 Hz by ratio^1.35: the
       // resampling drags the exhaust's resonances up with it, and the
       // recording itself loses ~3 dB up there from 480 to 540 Hz firing and
@@ -308,7 +369,31 @@ function engine(rate: number) {
         thump * (road * 1.68 + 0.22 * mist);
       thump *= 1 - fast * 0.44;
       impact *= 1 - release;
-      const exhaust = trackside();
+      // Build exhaust pressure over a lift, then let the pipe ring out.
+      // Increased brake pressure and lower revs favour the low register.
+      const tail = Math.max(0.43 * rolling, clip((speed - 3) / 12) * clip((rpm - 3450) / 3400));
+      const wanted = (1 - drive) * tail;
+      pressure += (wanted - pressure) * (wanted > pressure ? swell : decay);
+      flutter += (target - flutter) * soften;
+      breath += (s.brake - breath) * swell;
+      lowPos = advance(motor, lowPos, ratio * 0.25);
+      midPos = advance(motor, midPos, ratio * 0.5);
+      flowPos = advance(flow, flowPos, 0.52 + rev * 0.54);
+      bass += (read(motor, lowPos) - bass) * lowCut;
+      throat += (read(motor, midPos) - throat) * midCut;
+      texture += (read(flow, flowPos) - texture) * textureCut;
+      // Slightly irregular 15–30 Hz modulation follows the crank, with
+      // more depth as the throttle closes. Avoid hard gating the sample.
+      roll += (rpm / 480 + flutter * 1.6) / rate;
+      roll -= Math.floor(roll);
+      const growl = rough ? 1 + 0.32 * Math.sin(tau * roll) + 0.22 * (flutter - 1) : 1;
+      pulseAir += (n - pulseAir) * pulseCut;
+      const note = bass * tone[0] * (1.12 - 0.38 * rev + 0.19 * breath)
+        + throat * tone[1] * (0.45 + rev * 0.68)
+        + texture * tone[2] * flutter;
+      const core = Math.tanh(note * (rough ? 1.83 : 1.55)) * pressure *
+        (0.49 + 0.18 * match + lift * 0.34) * growl + softPop();
+      const exhaust = trackside() + core + 0.36 * chamber(core);
       const stream = velocity * velocity * (wind * 0.59 + air * 0.135);
       const centre =
         voice * level +
@@ -320,8 +405,8 @@ function engine(rate: number) {
         lift * 0.12 * (mist - air);
       const stereo = 0.042 * velocity * (n - m);
       const echo = exhaust + voice * level * velocity;
-      l[i] = wallL(echo) * 0.23 + centre + stereo + reflectionL(centre) * 0.19;
-      r[i] = wallR(echo) * 0.21 + centre - stereo + reflectionR(centre) * 0.21;
+      l[i] = tunnelL(echo) * tone[4] + wallL(echo) * 0.23 + centre + stereo + reflectionL(centre) * 0.19;
+      r[i] = tunnelR(echo) * tone[4] + wallR(echo) * 0.21 + centre - stereo + reflectionR(centre) * 0.21;
     }
     mixRivals(l, r);
     for (let i = 0; i < l.length; i++) {
@@ -370,7 +455,7 @@ export class RaceAudio {
       node.connect(out);
       if (this.state) local.set(this.state);
     }
-    const decode = async ({ seconds, mp3 }: typeof engineSample.idle) => {
+    const decode = async ({ seconds, mp3 }: { seconds: number; mp3: string }) => {
       const bytes = Uint8Array.from(atob(mp3), (c) => c.charCodeAt(0));
       const pcm = (await ctx.decodeAudioData(bytes.buffer)).getChannelData(0);
       return { pcm, seconds };
@@ -380,6 +465,7 @@ export class RaceAudio {
       motor: await decode(engineSample.motor),
       idle: await decode(engineSample.idle),
       track: await decode(monza).catch(() => undefined),
+      overrun: await decode(overrunSample).catch(() => undefined),
     };
     this.processor?.port.postMessage(sample);
     this.local?.load(sample);
@@ -450,10 +536,11 @@ export class RaceAudio {
     rivals.sort((a, b) => b.gain - a.gain);
     if (rivals.length > 3) rivals.length = 3;
   }
-  update(p: Car, wet: boolean) {
+  update(p: Car, wet: boolean, pattern = 3) {
     if (!this.active) return;
     const state = (this.state = {
       pack: this.rivals,
+      pattern,
       rpm: p.rpm,
       gas: p.gas,
       brake: p.brake,
