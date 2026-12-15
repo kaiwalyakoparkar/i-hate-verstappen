@@ -42,7 +42,7 @@ const maps = courses.map((course) => {
         coords.slice(i * 180, i * 180 + 181).join(" ") +
         '" stroke="' +
         color +
-        '" stroke-width="8" pathLength="1"/>',
+        '" stroke-width="8"/>',
     )
     .join("");
   return {
@@ -57,7 +57,7 @@ const css = `
 #choose{margin:auto;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:linear-gradient(90deg,#060a10f0,#060a10c4 36%,#060a1059);color:var(--ink);font:500 15px/1.4 var(--f-ui);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff38 transparent}
 #choose::backdrop{background:#04070c73;backdrop-filter:blur(14px) saturate(.8)}
 #choose *{touch-action:pan-y}
-#choose .cp-shell{display:grid;grid-template-rows:auto 1fr;gap:var(--gap);min-height:100%;padding:max(14px,3.5vh) 6vw max(12px,3vh)}
+#choose .cp-shell{display:grid;grid-template-rows:auto 1fr;gap:var(--gap);min-height:100%;padding:max(12px,2.5vh) 6vw max(12px,2vh)}
 #choose .cp-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
 #choose .cp-top b{display:flex;align-items:center;gap:12px;font:600 13px/1 var(--f-display);letter-spacing:.14em;text-transform:uppercase}
 #choose .cp-top em{font:italic 900 24px/1 var(--f-display);letter-spacing:0}
@@ -99,13 +99,7 @@ const css = `
 #choose #confirmCourse{flex:1;justify-content:space-between;padding:0 18px 0 22px;border:0;background:var(--papaya);color:#120d08;font:italic 900 clamp(24px,3.4vh,32px)/1 var(--f-display);text-transform:uppercase;box-shadow:0 14px 30px -16px #000}
 #choose #confirmCourse:hover{background:var(--papaya-hi)}
 #choose #confirmCourse:active{background:#f07a14}
-@media(prefers-reduced-motion:no-preference){
-#choose #confirmCourse:hover .ico{transform:translateX(3px)}
-#choose .cp-track polyline{stroke-dasharray:1;animation:cp-lap .15s linear backwards}
-#choose .cp-track polyline+polyline{animation-delay:.15s}
-#choose .cp-track polyline+polyline+polyline{animation-delay:.3s}
-@keyframes cp-lap{from{stroke-dashoffset:1}}
-}
+@media(prefers-reduced-motion:no-preference){#choose #confirmCourse:hover .ico{transform:translateX(3px)}}
 @media(max-width:720px){
 #choose .cp-shell{padding:16px 16px 0}
 #choose .cp-grid{align-self:start;grid-template:"list" "preview" "info" "controls"/minmax(0,1fr);gap:20px}
@@ -113,6 +107,7 @@ const css = `
 #choose .cp-list button{min-height:60px;padding:8px 12px}
 #choose .cp-list svg{display:none}
 #choose .cp-time{font-size:22px}
+#choose #confirmCourse{white-space:nowrap;font-size:22px}
 #choose .cp-controls{position:sticky;bottom:0;margin:0 -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#070b11;border-top:1px solid var(--line)}
 }
 @media(max-height:540px) and (min-width:721px){#choose p{display:none}}
