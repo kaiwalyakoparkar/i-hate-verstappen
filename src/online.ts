@@ -310,17 +310,31 @@ export function remote(id: string) {
   return { s: c.s, d: c.d, v: Math.abs(n.v), y: c.y, braking: !!n.b };
 }
 
-export function results(view: View) {
-  const finished = view.players
+const finishers = (view: View) =>
+  view.players
     .filter((p) => p.racing && p.finish !== null)
     .sort((a, b) => a.finish! - b.finish!);
+export const winner = (view: View): Seat | undefined => finishers(view)[0];
+// Where a finish time places you, before the relay has echoed it back.
+export function placing(view: View, time: number) {
+  // Use the same stable order as the podium, including exact ties.
+  const ranked = finishers({
+    ...view,
+    players: view.players.map(p => p.id === room.me ? { ...p, finish: time } : p),
+  });
+  const pos = ranked.findIndex(p => p.id === room.me) + 1;
+  return { pos, gap: pos > 1 ? time - ranked[0].finish! : 0 };
+}
+export function results(view: View) {
+  const finished = finishers(view),
+    lead = finished[0]?.finish ?? 0;
   const rest = view.players.filter((p) => p.racing && p.finish === null);
   return [...finished, ...rest]
     .map(
       (p, i) =>
-        `<p class="ol-row${p.id === room.me ? " own" : ""}" style="border-left-color:${teams[p.team].css}">` +
+        `<p class="ol-row${p.id === room.me ? " own" : ""}${p.finish !== null && !i ? " win" : ""}" style="border-left-color:${teams[p.team].css}">` +
         `<b>${p.finish !== null ? "P" + (i + 1) : "—"}</b>${esc(p.name)}` +
-        `<span>${p.finish !== null ? fmt(p.finish) : p.away ? "Away" : "Racing"}</span></p>`,
+        `<span>${p.finish !== null ? (i ? "+" + (p.finish - lead).toFixed(3) : fmt(p.finish)) : p.away ? "Away" : "Racing"}</span></p>`,
     )
     .join("");
 }
@@ -347,10 +361,13 @@ const css = `
 #lobby .ol-teams button{height:44px;padding:0;border:2px solid #ffffff30;background:var(--c)}
 #lobby .ol-teams button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px #ff8319}
 #lobby .ol-teams button:disabled{opacity:.18;cursor:not-allowed}
-#lobby .ol-row{display:flex;gap:12px;align-items:center;margin:6px 0;padding:11px 12px;background:#ffffff08;border-left:5px solid;font:bold 16px Arial;color:#fff}
-#lobby .ol-row b{min-width:28px;color:#afbdcc;font:700 13px monospace}
-#lobby .ol-row span{margin-left:auto;font:700 12px monospace;color:#afbdcc;float:none}
-#lobby .ol-row.own{background:#ff841d1c}
+#lobby .ol-row,#podium .ol-row{display:flex;gap:12px;align-items:center;margin:6px 0;padding:11px 12px;background:#ffffff08;border-left:5px solid;font:bold 16px Arial;color:#fff}
+#lobby .ol-row b,#podium .ol-row b{min-width:28px;color:#afbdcc;font:700 13px monospace}
+#lobby .ol-row span,#podium .ol-row span{margin-left:auto;font:700 12px monospace;color:#afbdcc;float:none;font-variant-numeric:tabular-nums}
+#lobby .ol-row.own,#podium .ol-row.own{background:#ff841d1c}
+#lobby .ol-row.win,#podium .ol-row.win{padding:15px 12px;font-size:19px;font-style:italic;background:linear-gradient(90deg,#ffc93c2e,#ffc93c08)}
+#lobby .ol-row.win b,#podium .ol-row.win b{color:#ffc93c;font-style:normal}
+#lobby .ol-row.win span,#podium .ol-row.win span{color:#fff;font-style:normal}
 #lobby .ol-foot{display:flex;gap:12px;align-items:center;margin-top:auto;border-top:1px solid #ffffff26;padding-top:16px}
 #lobby .ol-foot p{margin:0;flex:1}
 #lobby #olStart{background:#ff8015;color:#100e0c;font-weight:900;font-size:19px;min-width:220px;padding:15px 18px}

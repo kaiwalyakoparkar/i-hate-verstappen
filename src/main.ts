@@ -142,7 +142,7 @@ ${Object.keys(labels)
 <label>Graphics<select id=quality><option>Mobile</option><option>High</option><option>Ultra</option></select></label>
 <p>W throttle · S brake · A/D steer · X reverse · Arrow keys also work · Space for boost · Q/E shift · C camera · R recover · Esc pause · T timing · F performance</p>
 <button id="done">Done</button></dialog>
-<section hidden id="hud"><div id="timing"></div><div id="tower"></div><div id="lamps"></div><div id="launch"></div><div id="tags"></div><div id="second"></div><div id="camName"></div><div id="tools"><button id="times">TIMING</button><button id="recover">RESET</button><button id="reverse">REV</button><button id="boost">ERS</button><button id="down">−</button><button id="up">+</button><button id="view">CAM</button><button id="pause">Ⅱ</button></div>
+<section hidden id="hud"><div id="timing"></div><div id="tower"></div><div id="lamps"></div><div id="launch"></div><div id="flag" role="status"></div><div id="tags"></div><div id="second"></div><div id="camName"></div><div id="tools"><button id="times">TIMING</button><button id="recover">RESET</button><button id="reverse">REV</button><button id="boost">ERS</button><button id="down">−</button><button id="up">+</button><button id="view">CAM</button><button id="pause">Ⅱ</button></div>
 <canvas id="map" width="240" height="300"></canvas>
 <div id="notice"></div><div id="dash"></div><div id="pedals"></div><div id="touch"><div><button id="left">◀</button><button id="right">▶</button></div><div><button id="stop">BRK</button><button id="gas">GO</button></div></div>
 <div id="hint">W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE &nbsp; BOOST　 C &nbsp; CAMERA　 ESC &nbsp; PAUSE</div></section>
@@ -348,7 +348,16 @@ $("up").onclick = () => (p.gear = Math.min(8, p.gear + 1));
 $("down").onclick = () => (p.gear = Math.max(1, p.gear - 1));
 let raceGo = 0,
   pendingGo = false,
-  done = false;
+  done = false,
+  flagged = false,
+  finishAt = 0;
+// Your finish, placed against the room's other finish times.
+function standing() {
+  const v = net.room.view,
+    { pos, gap } = v ? net.placing(v, finishAt) : { pos: 0, gap: 0 };
+  $("break").classList.toggle("win", pos === 1);
+  return (pos === 1 ? "You win" : pos ? "P" + pos : "Finished") + " · " + fmt(finishAt) + (pos > 1 ? " · +" + gap.toFixed(3) : "");
+}
 const seatTeam = (q: net.Seat) => teams[q.team] ?? playerEntry.team;
 // Drive your chosen team's car online; the papaya car everywhere else.
 function useCar(team: string) {
@@ -387,7 +396,8 @@ function start() {
     entries,
     me ? { name: me.name, team: seatTeam(me) } : playerEntry,
   );
-  done = false;
+  done = flagged = false;
+  $("flag").classList.remove("show");
   armLights(opt.sound);
   second = new Car();
   secondValid = true;
@@ -476,7 +486,21 @@ net.mountOnline({
       raceGo = 0;
       if (state !== "menu" || pendingGo) toLobby();
     }
-    if (done && $("break").open) $("podium").innerHTML = net.results(view);
+    if (done && $("break").open) {
+      $("podium").innerHTML = net.results(view);
+      $("result").textContent = standing();
+    }
+    // Someone else took the chequered flag: tell the drivers still racing.
+    const win = net.winner(view);
+    if (win && !flagged && !done && state !== "menu" && seat?.racing && win.id !== net.room.me) {
+      flagged = true;
+      const f = $("flag");
+      f.textContent = win.name + " wins";
+      f.style.setProperty("--c", seatTeam(win).css);
+      f.classList.remove("show");
+      void f.offsetWidth;
+      f.classList.add("show");
+    }
   },
   onClose(reason) {
     raceGo = 0;
@@ -509,8 +533,10 @@ function pause(end = false) {
     board.sample(elapsed, p.s, opt.race ? bots : [], valid);
   audio.pause();
   keys.clear();
+  $("break").classList.remove("win");
   if (end && opt.online) {
     done = true;
+    finishAt = elapsed;
     net.finish(elapsed);
   }
   $("restart").hidden = opt.online;
@@ -541,7 +567,7 @@ function pause(end = false) {
     : "";
   $("result").textContent = end
     ? opt.online
-      ? "Finished · " + fmt(elapsed)
+      ? standing()
       : (opt.split ? (second.s>p.s?"Hale wins · ":"Morris wins · ") : "P" + rank() + " / 20 · ") + fmt(elapsed)
     : "Paused";
   telemetry.save(end ? $("result").textContent : undefined);
@@ -885,9 +911,13 @@ type Tagged = { s: number; g: any; name: string; css: string };
 // Rivals as seen from one driver: split screen swaps Hale's car for Morris's.
 function rivalsOf(viewer: "p" | "second"): Tagged[] {
   if (!opt.race) return [];
-  const list = bots
-    .map((b, i) => ({ s: b.s, g: b.g, name: entries[i].name, css: entries[i].team.css }))
-    .filter((_, i) => viewer === "p" || bots[i] !== mate);
+  const now = opt.online ? net.serverNow() : 0;
+  const list: Tagged[] = [];
+  for (const [i, b] of bots.entries()) {
+    if (viewer === "second" && b === mate) continue;
+    if (opt.online && (!b.contact || now - b.contact.pose.k > 220)) continue;
+    list.push({ s: b.s, g: b.g, name: entries[i].name, css: entries[i].team.css });
+  }
   if (viewer === "second")
     list.push({ s: p.s, g: player, name: playerEntry.name, css: playerEntry.team.css });
   return list;
@@ -901,8 +931,11 @@ function drawTags(me: number, body: any, rivals: Tagged[], x0: number, w: number
   const taken: { x: number; y: number }[] = [];
   let ahead = 0,
     rear = 0;
+  // Select the closest threats first, including lapped cars across the line.
+  const distance = (r: Tagged) => raceGap(r.s - me, L);
+  rivals.sort((a, b) => Math.abs(distance(a)) - Math.abs(distance(b)));
   for (const r of rivals) {
-    const dist = r.s - me;
+    const dist = distance(r);
     if (!r.g.visible || dist > 85 || dist < -40) continue;
     const pt = r.g.position.clone();
     pt.y += 1.62;
@@ -1180,7 +1213,9 @@ function loop(t: number) {
     count = 0;
     clock = t;
   }
-  if (pendingGo && net.serverNow() >= raceGo - 3000) {
+  // Start as soon as the race is called: the cars sit on the grid with dark
+  // lamps until the countdown, so everyone sees the field before lights.
+  if (pendingGo) {
     pendingGo = false;
     startOnline();
   }

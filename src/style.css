@@ -128,7 +128,7 @@ b {
   top: 4%;
   right: 3%;
 }
-#gMap {
+#map {
   top: 23%;
   left: 2%;
   width: min(18vw, 155px);
@@ -201,7 +201,7 @@ i {
   button {
     padding: 11px;
   }
-  #gMap {
+  #map {
     width: 90px;
     top: 33%;
   }
@@ -334,7 +334,7 @@ i {
 .sectors .active {
   border-color: #5feda9;
 }
-#gMap {
+#map {
   top: auto;
   bottom: 7%;
   width: min(15vw, 19vh);
@@ -403,7 +403,7 @@ th {
     top: 28%;
     transform: scale(0.65);
   }
-  #gMap {
+  #map {
     display: none;
   }
 }
@@ -415,7 +415,7 @@ th {
   #tools button {
     padding: 10px 7px;
   }
-  #gMap {
+  #map {
     bottom: 23%;
     width: 22vw;
   }
@@ -549,7 +549,7 @@ article:has(#netRow:not([hidden])) #go {
   color: #f6a951;
 }
 .split #touch,
-.split #gMap {
+.split #map {
   display: none !important;
 }
 #podium p {
@@ -2128,5 +2128,72 @@ footer {
   }
   article {
     width: calc(min(375px, 49vw) + 12px);
+  }
+}
+#launch.grid {
+  white-space: nowrap;
+  font-size: clamp(26px, 4.6vh, 44px);
+  letter-spacing: 0.02em;
+}
+/* Chequered band shared by the win banner and a winning result. */
+#flag::before,
+#break.win h2::before {
+  content: "";
+  display: block;
+  height: 12px;
+  margin-bottom: 10px;
+  background: repeating-conic-gradient(#fff 0 25%, #0b0d13 0 50%) 0 0 / 12px
+    12px;
+}
+#flag {
+  top: 36%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 22px 14px;
+  background: #0b0d13e8;
+  border-bottom: 5px solid var(--c, #ff8015);
+  font: italic 900 clamp(26px, 4.6vh, 44px) Arial;
+  white-space: nowrap;
+  text-shadow: 0 3px 14px #000c;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+}
+#flag.show {
+  animation: flag 5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes flag {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+  8%,
+  86% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 0);
+  }
+}
+#break.win h2 {
+  color: #ffc93c;
+  font: italic 900 40px Arial;
+  letter-spacing: -0.02em;
+}
+@keyframes flag-still {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  4%,
+  90% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #flag.show {
+    animation-name: flag-still;
   }
 }

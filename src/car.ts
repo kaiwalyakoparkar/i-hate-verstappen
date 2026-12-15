@@ -1012,7 +1012,8 @@ export function car(color = playerEntry.team.color, simple = false) {
         x = f * (0.974 - width / 2);
       let holder = new T.Group(),
         spin = new T.Group();
-      holder.position.set(x, R, stretch(z));
+      // Simplified wheels are baked into the body and stretched there.
+      holder.position.set(x, R, simple ? z : stretch(z));
       holder.add(spin);
       wheels.push(holder);
       g.add(holder);

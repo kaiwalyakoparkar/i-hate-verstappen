@@ -155,20 +155,20 @@ function engine(rate: number) {
       }
     }
   }
-  // Monza bank in seconds: rising engine, braking zone, broken exhaust.
+  // Only acceleration uses the trackside recording. On lift and braking,
+  // follow the simulated engine speed and rev-match each downshift.
   // Keep tails alive across quick shifts without allocating in the render loop.
   let track = new Float32Array(0);
   const shots = Array.from({ length: 6 }, () => ({
-    p: 0, end: 0, step: 1, gain: 0, attack: 0, drive: false,
+    p: 0, end: 0, step: 1, gain: 0, attack: 0,
   }));
-  function accent(start: number, duration: number, gain: number, drive = false) {
+  function accent(start: number, duration: number, gain: number) {
     const v = shots.find(v => v.p >= v.end);
     if (!track.length || !v) return;
     v.p = start * rate;
     v.end = Math.min(track.length - 2, v.p + duration * rate);
     v.step = 0.84 + rpm / 74000 + noise() * 0.045;
     v.gain = gain;
-    v.drive = drive;
     v.attack = 0;
   }
   const wallL = pipe(0.084, 0.28, 2800);
@@ -182,7 +182,7 @@ function engine(rate: number) {
       const x = track[k] + (track[k + 1] - track[k]) * (v.p - k);
       v.attack = Math.min(1, v.attack + 220 / rate);
       const fade = Math.min(v.attack, (v.end - v.p) * 16 / rate);
-      sum += x * fade * v.gain * (v.drive ? gas * chop : 1 - gas * 0.88);
+      sum += x * fade * v.gain * (gas * chop);
       v.p += v.step;
     }
     return sum;
@@ -198,23 +198,17 @@ function engine(rate: number) {
   }
   function set(next: State) {
     if (next.gas >= 0.6 && s.gas < 0.6 && cooldown <= 0) {
-      accent(0.06, 2.03, 0.48, true);
+      accent(0.06, 2.03, 0.48);
       cooldown = 0.85;
     }
-    if (next.brake >= 0.35 && s.brake < 0.35 && speed > 14)
-      accent(2.27, 1.3 + clip(speed / 95), 0.28 + 0.29 * clip(speed / 80));
     if (next.gear !== gear) {
       if (next.gear > gear) cut = 0.052;
-      else {
-        blip = 0.095;
-        if (speed > 10) accent(5.98 + noise() * 0.48, 0.24, 0.46);
-      }
+      else blip = 0.095;
       gear = next.gear;
       thump = 0.6;
     }
     if (s.gas >= 0.48 && next.gas < 0.48 && rpm > 5900) {
       lift = 0.32;
-      accent(4.89, 0.62, 0.49);
     }
     if (next.impact > prevHit + 0.03) impact = Math.max(impact, next.impact);
     prevHit = next.impact;

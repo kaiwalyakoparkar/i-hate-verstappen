@@ -1,7 +1,7 @@
 let context: AudioContext | undefined,
-  last = -1;
+  last = -9;
 export function armLights(sound: boolean) {
-  last = -1;
+  last = -9;
   if (sound)
     try {
       context ??= new AudioContext();
@@ -9,21 +9,24 @@ export function armLights(sound: boolean) {
     } catch {}
 }
 export function lights(t: number, sound: boolean) {
-  const phase = t >= 0.85 ? 4 : t >= 0 ? 3 : Math.floor(t + 3);
+  // Online races sit on the grid with dark lamps before the countdown.
+  const phase = t >= 0.85 ? 4 : t >= 0 ? 3 : t < -3 ? -1 : Math.floor(t + 3);
   if (phase === last) return;
   last = phase;
   const el = document.getElementById("launch")!;
-  el.textContent = phase === 4 ? "" : phase === 3 ? "GO" : String(3 - phase);
+  el.textContent =
+    phase === 4 ? "" : phase === 3 ? "GO" : phase < 0 ? "ON THE GRID" : String(3 - phase);
   el.classList.toggle("green", phase === 3);
+  el.classList.toggle("grid", phase < 0);
   document.getElementById("lamps")!.innerHTML =
     phase >= 3
       ? ""
       : Array.from(
           { length: 5 },
           (_, i) =>
-            '<div class="' + (i <= [0, 2, 4][phase] ? "lit" : "") + '"></div>',
+            '<div class="' + (i <= [-1, 0, 2, 4][phase + 1] ? "lit" : "") + '"></div>',
         ).join("");
-  if (sound && context && phase < 4) {
+  if (sound && context && phase >= 0 && phase < 4) {
     const now = context.currentTime,
       osc = context.createOscillator(),
       gain = context.createGain();
