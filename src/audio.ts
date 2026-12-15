@@ -30,13 +30,16 @@ function engine(rate: number) {
   const fast = ease(0.008),
     follow = ease(0.022),
     slow = ease(0.19),
-    release = ease(0.095);
+    release = ease(0.095),
+    fade = ease(0.045);
   const pole = (hz: number) => 1 - Math.exp((-tau * hz) / rate);
   const airCut = pole(1250),
     windCut = pole(215),
     rumbleCut = pole(74),
     mistCut = pole(4300),
-    dcCut = pole(45);
+    mouth = pole(1100);
+  // A tube with a lossy reflection at its far end: an all-pole comb, so it adds
+  // resonances without carving deep notches into the firing harmonics.
   function pipe(seconds: number, feedback: number, frequency: number) {
     const ring = new Float32Array(Math.max(2, Math.round(rate * seconds))),
       cut = pole(frequency);
@@ -50,50 +53,88 @@ function engine(rate: number) {
       return v;
     };
   }
-  const left = pipe(0.00267, -0.55, 4600),
-    right = pipe(0.00296, -0.54, 4450),
-    collector = pipe(0.00165, 0.42, 5400);
-  const airbox = pipe(0.0037, 0.52, 2900),
-    reflectionL = pipe(0.0127, 0.26, 3200),
-    reflectionR = pipe(0.0173, 0.25, 3500);
-  // Rapid cylinder blowdown followed by a longer rarefaction tail.
-  const impulse = new Float32Array(Math.ceil(0.002 * rate));
-  for (let i = 0; i < impulse.length; i++) {
-    const t = (i / rate) * 1000;
-    impulse[i] =
-      (1 - Math.exp(-t * 52)) *
-      (2.3 * Math.exp(-t * 8.8) - 0.61 * Math.exp(-t * 2.55));
-  }
   let seed = 782347;
   const noise = () => {
     seed = (Math.imul(1664525, seed) + 1013904223) | 0;
     return seed / 2147483648;
   };
-  const cylinders = [1, 0.8, 0.96, 0.86, 1.02, 0.73];
+  // Cylinder blowdown: the impulse response of three real poles (65 us decay,
+  // 25 us rise, 20 us onset). The third pole rounds the onset, so the pulse
+  // spectrum falls 18 dB/oct and almost nothing folds back over Nyquist.
+  // Partial fractions: 1/((1+s t1)(1+s t2)(1+s t3)) has the unit-area response
+  // h(t) = sum_i t_i e^(-t/t_i) / ((t_i - t_j)(t_i - t_k)); each term is kept
+  // as [per-sample decay, weight], weights scaled to a 120 us area (peak ~0.9).
+  const shape = [0.000065, 0.000025, 0.00002].map((t, i, all) => {
+    const [u, v] = all.filter((_, j) => j !== i);
+    return [Math.exp(-1 / (t * rate)), (0.00012 * t) / ((t - u) * (t - v))];
+  });
+  // Exhaust path: a short collector cavity lifts the top end, the tailpipe adds
+  // formants every ~1.7 kHz through the rasp band. Tuned (offline linear model)
+  // so no firing harmonic sits in a deep notch anywhere in the rev range.
+  // Call once per sample; amp > 0 fires a pulse that started `late` samples ago
+  // (0-1), so firings land between samples and the upper harmonics stay sharp.
+  function voice(tail: number) {
+    const collector = pipe(0.00015, 0.35, 7000),
+      tailpipe = pipe(tail, 0.3, 5200),
+      pulse = [0, 0, 0],
+      turbine = [0, 0, 0, 0, 0, 0, 0, 0];
+    let flow = 0;
+    return (amp: number, late: number) => {
+      if (amp)
+        for (let k = 0; k < 3; k++)
+          pulse[k] += amp * shape[k][1] * shape[k][0] ** late;
+      let p = 0;
+      for (let k = 0; k < 3; k++) {
+        p += pulse[k];
+        pulse[k] *= shape[k][0];
+      }
+      const q = tailpipe(collector(p));
+      // The tailpipe mouth radiates dQ/dt below ka = 1 (~1.1 kHz for a 10 cm
+      // pipe) and flat above, so the low firing harmonics come out weak: a
+      // one-pole high-pass. It also blocks DC.
+      flow += (q - flow) * mouth;
+      // The turbine smears each pulse over ~0.2 ms: four first-order
+      // all-passes (a = -0.6, [input, output] pairs) shift phase only, so the
+      // harmonic levels are untouched but the crest factor drops ~3.5 dB.
+      let y = q - flow;
+      for (let k = 0; k < 8; k += 2) {
+        const o = turbine[k] - 0.6 * (y - turbine[k + 1]);
+        turbine[k] = y;
+        turbine[k + 1] = o;
+        y = o;
+      }
+      return y;
+    };
+  }
+  // Equal-length headers into one turbine and tailpipe, as on the V6 hybrid.
+  const car = voice(0.0006);
+  const cylinders = [1, 0.97, 1.02, 0.98, 1.01, 0.96];
   let rpm = 3500,
     speed = 0,
     gas = 0,
     gear = 1,
-    fire = 0,
     cylinder = 0,
-    amp = 0,
-    index = 0,
-    variation = 0;
+    variation = 0,
+    phase = 0,
+    lope = 0;
   let turbo = 0,
     spool = 0,
-    gears = 0,
+    mguk = 0,
     scrub = 0,
     vibration = 0,
     cut = 0,
     blip = 0,
     lift = 0,
     crackle = 0,
-    thump = 0;
+    surge = 0;
   let wind = 0,
     road = 0,
+    hiss = 0,
     air = 0,
     mist = 0,
-    dc = 0,
+    tone = 0,
+    last = 0,
+    before = 0,
     impact = 0,
     prevHit = 0,
     grip = 0,
@@ -111,28 +152,46 @@ function engine(rate: number) {
     wet: false,
     impact: 0,
   };
-  // A small pool of independent combustion pulse trains. Each exhaust's phase
-  // stays with its driver as the order changes, avoiding crossovers in pitch.
+  // A six cylinder four-stroke fires once every 120 crank degrees.
+  function firing(load: number, rpm: number) {
+    cylinder = (cylinder + 1) % 6;
+    variation = noise() * (0.0004 + 0.01 * (1 - load));
+    let a =
+      cylinders[cylinder] *
+      (0.3 + 0.7 * load) *
+      (0.72 + (0.36 * rpm) / 14000) *
+      (1 + noise() * (0.03 + 0.12 * (1 - load)));
+    if (cut > 0) a *= 0.04;
+    else a *= 1 + 0.35 * surge;
+    // Limiter: one bank loses its spark every other firing, a hard rpm/40 buzz.
+    if (rpm > 13950 && cylinder % 2) a *= 0.55;
+    // Overrun: fuel is cut, so most strokes only pump and a few afterfire
+    // (unburnt fuel popping in the hot exhaust). Idle keeps firing.
+    if (load < 0.1 && rpm > 6000) {
+      if (noise() > 0.55) a *= 0.25;
+      if (noise() > 0.94 - 0.4 * lift) {
+        a *= 2.4;
+        crackle = 0.5;
+      }
+    }
+    return a;
+  }
+  // Rivals run the same exhaust voice. Each keeps its pulse train as the
+  // running order changes, avoiding crossovers in pitch.
   const nearby = Array.from({ length: 4 }, (_, i) => ({
     id: -1,
     hz: 240,
     target: 240,
-    phase: i * 0.19,
-    amp: 0,
-    idx: impulse.length,
+    phase: 0,
     low: 0,
-    dc: 0,
     cutoff: 0,
     filter: 0,
-    variation: 0,
-    bank: 0,
     gain: 0,
     level: 0,
     pan: 0,
     side: 0,
-    pipe: pipe(0.00227 + i * 0.00015, 0.44, 2900),
+    voice: voice(0.00057 + i * 0.00002),
   }));
-  const fade = ease(0.045);
   function mixRivals(l: Float32Array, r: Float32Array) {
     for (const v of nearby) {
       if (v.gain === 0 && v.level < 0.0001) continue;
@@ -141,20 +200,14 @@ function engine(rate: number) {
         v.level += (v.gain - v.level) * fade;
         v.side += (v.pan - v.side) * follow;
         v.filter += (v.cutoff - v.filter) * follow;
-        v.phase += (v.hz * (1 + v.variation)) / rate;
-        if (v.phase >= 1) {
+        const step = v.hz / rate;
+        let amp = 0;
+        if ((v.phase += step) >= 1) {
           v.phase -= 1;
-          v.bank = (v.bank + 1) % 6;
-          v.amp = cylinders[v.bank] * (0.9 + noise() * 0.23);
-          v.variation = noise() * 0.021;
-          v.idx = 0;
+          amp = 1 + noise() * 0.04;
         }
-        const pulse =
-          (v.idx < impulse.length ? impulse[v.idx++] * v.amp : 0) +
-          noise() * 0.126;
-        v.low += (pulse + 0.66 * v.pipe(pulse) - v.low) * v.filter;
-        v.dc += (v.low - v.dc) * dcCut;
-        const x = (v.low - v.dc) * v.level;
+        v.low += (v.voice(amp, v.phase / step) - v.low) * v.filter;
+        const x = v.low * v.level * 4.8;
         l[i] += x * (1 - v.side);
         r[i] += x * (1 + v.side);
       }
@@ -162,12 +215,17 @@ function engine(rate: number) {
   }
   function set(next: State) {
     if (next.gear !== gear) {
-      if (next.gear > gear) cut = 0.052;
-      else blip = 0.077;
+      // Up: a seamless-shift torque cut. Down: a throttle blip that spins the
+      // engine ~2100 rpm up, then a bark and a few pops as the clutch bites.
+      if (next.gear > gear) cut = 0.045;
+      else {
+        blip = 0.08;
+        lift = 0.45;
+      }
       gear = next.gear;
-      thump = 0.6;
+      surge = 1;
     }
-    if (next.gas < s.gas && gas - next.gas > 0.055 && rpm > 5900) lift = 0.29;
+    if (next.gas < s.gas && gas - next.gas > 0.055 && rpm > 5900) lift = 0.35;
     if (next.impact > prevHit + 0.03) impact = Math.max(impact, next.impact);
     prevHit = next.impact;
     for (const v of nearby) v.gain = 0;
@@ -200,7 +258,9 @@ function engine(rate: number) {
         m = noise();
       wind += (n - wind) * windCut;
       road += (m - road) * rumbleCut;
-      air += (n - air) * airCut;
+      // Two poles, so tyre and wind noise stay out of the engine's top octaves.
+      hiss += (n - hiss) * airCut;
+      air += (hiss - air) * airCut;
       mist += (m - mist) * mistCut;
       speed += (s.speed - speed) * follow;
       grip += (sliding - grip) * follow;
@@ -211,51 +271,52 @@ function engine(rate: number) {
       cut = Math.max(0, cut - 1 / rate);
       blip = Math.max(0, blip - 1 / rate);
       lift = Math.max(0, lift - 1 / rate);
-      const load = cut > 0 ? 0.03 : blip > 0 ? 0.91 : gas;
-      rpm += (s.rpm + blip * 9300 - rpm) * (blip || cut ? fast : follow);
-      const rev = rpm / 14000,
-        velocity = speed / 90;
-      // A six cylinder four-stroke fires once every 120 crank degrees.
-      fire += (rpm / (20 * rate)) * (1 + variation + 0.016 * wind);
-      if (fire >= 1) {
-        fire -= 1;
-        index = 0;
-        cylinder = (cylinder + 1) % 6;
-        variation = noise() * (0.005 + 0.024 * (1 - load));
-        amp =
-          cylinders[cylinder] *
-          (0.33 + 0.79 * load) *
-          (0.71 + 0.33 * rev) *
-          (1 + noise() * (0.08 + 0.21 * (1 - load)));
-        if (cut > 0.01 || (rpm > 13950 && noise() > 0.05)) amp *= 0.08;
-        if (lift > 0 && noise() > 1 - 0.38 * lift) crackle = 0.67;
-        if (load < 0.09 && noise() > 0.55) amp *= 0.23;
+      // The surge holds through a cut or blip, then decays (~95 ms) as the
+      // re-attack bark.
+      if (!cut && !blip) surge *= 1 - release;
+      const load = cut > 0 ? 0.03 : blip > 0 ? 0.7 : Math.max(gas, 0.6 * surge);
+      const target = blip
+        ? Math.max(s.rpm, Math.min(13900, s.rpm + 2100))
+        : s.rpm;
+      rpm += (target - rpm) * (blip || cut ? fast : follow);
+      const rev = rpm / 14000;
+      const velocity = speed / 90;
+      // Idle hunts: a slow 2.3 Hz sway in pitch and strength, gone above 6.5k.
+      lope += 2.3 / rate;
+      lope -= Math.floor(lope);
+      const sway =
+        Math.sin(tau * lope) * clip((6500 - rpm) / 2000) * (1 - load);
+      const step = (rpm / (20 * rate)) * (1 + variation + 0.025 * sway);
+      let amp = 0;
+      if ((phase += step) >= 1) {
+        phase -= 1;
+        amp = firing(load, rpm) * (1 + 0.3 * sway);
       }
-      const pressure = index < impulse.length ? impulse[index++] * amp : 0;
-      const a = left(cylinder % 2 ? pressure : 0),
-        b = right(cylinder % 2 ? 0 : pressure);
-      const turbulence =
-        (air * 0.19 + (n - air) * 0.025) * (0.16 + 0.87 * load) * (0.37 + rev);
-      const exhaust =
-        pressure + 0.63 * (a + b) + turbulence + crackle * (air + 0.27 * n);
-      const throat = collector(exhaust);
-      const induction = airbox(pressure + 0.33 * air * load);
-      const motor = exhaust + 0.58 * throat + 0.45 * induction;
-      dc += (motor - dc) * dcCut;
-      const hot = (motor - dc) * 1.85;
-      const engineTone = hot / Math.sqrt(1 + hot * hot);
+      const exhaust = car(amp, phase / step);
+      // Kept linear: a waveshaper here flattens the pulse peaks (dulling the
+      // rasp) and aliases above 10 kHz. Load sets the brightness instead: a
+      // one-pole from ~2 kHz on overrun to ~13 kHz at full throttle. A [1 2 1]
+      // FIR then clears the top octave, where any residual aliasing sits.
+      tone += (exhaust - tone) * (0.23 + 0.6 * load);
+      const engineTone = (tone + 2 * last + before) / 4;
+      before = last;
+      last = tone;
       spool += ((0.22 + 0.78 * load) * rev - spool) * slow;
-      turbo += (1100 + spool * 2770 + 60 * air) / rate;
-      gears += (rpm * 0.143 + 125 * wind) / rate;
+      turbo += (2600 + spool * 3400) / rate;
+      mguk += (240 + speed * 34) / rate;
       scrub += (865 + 240 * grip + 140 * air + 85 * n) / rate;
       vibration += (speed * 4.5) / rate;
       turbo -= Math.floor(turbo);
-      gears -= Math.floor(gears);
+      mguk -= Math.floor(mguk);
       scrub -= Math.floor(scrub);
       vibration -= Math.floor(vibration);
+      // MGU-H whistle with boost. MGU-K whine with road speed, its level set by
+      // motor current: it drops in the shift cut and peaks when harvesting.
       const whine =
-        Math.sin(tau * turbo) * spool * 0.024 +
-        Math.sin(tau * gears) * velocity * (0.052 - 0.027 * load);
+        Math.sin(tau * turbo) * spool * spool * 0.022 +
+        Math.sin(tau * mguk) *
+          velocity *
+          (0.02 * (0.2 + 0.8 * load) + 0.025 * s.brake);
       const squeal =
         grip * (0.095 * Math.sin(tau * scrub) * (0.73 + wind) + 0.15 * air);
       const motion = clip(speed / 8);
@@ -267,32 +328,28 @@ function engine(rate: number) {
       const tyres =
         squeal +
         surface +
-        velocity * (s.wet ? 0.185 : 0.043) * (mist - road) +
-        s.brake * velocity * 0.16 * air;
-      const blast =
-        impact * (road * 5.4 + mist * 0.64 + air * 0.53) +
-        thump * (road * 1.68 + 0.22 * mist);
-      thump *= 1 - fast * 0.44;
+        velocity * (s.wet ? 0.185 * (mist - road) : 0.015 * (air - road)) +
+        s.brake * velocity * 0.05 * air;
+      const blast = impact * (road * 5.4 + mist * 0.64 + air * 0.53);
       impact *= 1 - release;
       crackle *= 1 - fast;
-      const stream = velocity * velocity * (wind * 0.59 + air * 0.135);
+      const stream = velocity * velocity * (wind * 0.3 + air * 0.03);
       const centre =
-        0.46 * engineTone +
+        1.45 * engineTone +
         whine +
         tyres +
         blast +
         stream +
-        lift * 0.54 * (mist - air);
-      const stereo = 0.05 * (a - b) + 0.042 * velocity * (n - m);
-      const x = centre + stereo + reflectionL(centre) * 0.19,
-        y = centre - stereo + reflectionR(centre) * 0.21;
-      l[i] = x;
-      r[i] = y;
+        crackle * 0.35 * air;
+      const stereo = 0.15 * velocity * (wind - road);
+      l[i] = centre + stereo;
+      r[i] = centre - stereo;
     }
     mixRivals(l, r);
+    // Master limiter: nearly transparent below 0.5, soft towards 1 above.
     for (let i = 0; i < l.length; i++) {
-      l[i] /= Math.sqrt(1 + l[i] * l[i]);
-      r[i] /= Math.sqrt(1 + r[i] * r[i]);
+      l[i] /= Math.sqrt(Math.sqrt(1 + l[i] ** 4));
+      r[i] /= Math.sqrt(Math.sqrt(1 + r[i] ** 4));
     }
   }
   return { set, process };
@@ -397,7 +454,7 @@ export class RaceAudio {
           hz: (rpm * doppler * (1 + 0.009 * Math.sin(id * 17))) / 20,
           pan,
           gain,
-          cutoff: 900 + 2400 / (1 + range * 0.075),
+          cutoff: 1200 + 4200 / (1 + range * 0.075),
         });
     }
     rivals.sort((a, b) => b.gain - a.gain);
