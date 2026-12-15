@@ -1,0 +1,88 @@
+import { Car, defaults, benchmark, dt } from "./src/sim.ts";
+import assert from "node:assert/strict";
+import test from "node:test";
+
+test("garage benchmark is deterministic, bounded and independent of controls", () => {
+  const settings = Object.freeze({ ...defaults });
+  const a = benchmark(settings);
+  assert.deepEqual(
+    a,
+    benchmark({ ...settings, auto: false, steer: true, braking: true }),
+  );
+  assert.ok(a.zero100 > 2 && a.zero100 < 4);
+  assert.ok(a.topSpeed > 300 && a.topSpeed < 360);
+  assert.ok(a.brake100 > 18 && a.brake100 < 35);
+  assert.ok(a.cornerG > 2 && a.cornerG < 4);
+  for (let wet of [true, false])
+    for (let tyre of ["Soft", "Medium", "Hard", "Inter", "Rain"]) {
+      for (let high of [true, false]) {
+        const n = high ? 10 : 1;
+        const run = benchmark({
+          wet,
+          tyre,
+          wing: n,
+          frontWing: n,
+          pressure: high ? 28 : 21,
+          bias: high ? 62 : 50,
+          suspension: n,
+          diff: n,
+          tc: false,
+          abs: false,
+        });
+        for (const metric of Object.values(run))
+          assert.ok(metric > 0 && Number.isFinite(metric));
+      }
+    }
+});
+test("wing, tyre and drivetrain tradeoffs respond to tuning", () => {
+  const base = benchmark();
+  for (const key of ["wing", "frontWing"]) {
+    const down = benchmark({ [key]: 10 });
+    assert.ok(down.topSpeed < base.topSpeed && down.cornerG > base.cornerG);
+  }
+  const locked = benchmark({ diff: 10 });
+  assert.ok(locked.zero100 < base.zero100 && locked.cornerG < base.cornerG);
+  assert.ok(benchmark({ suspension: 10 }).cornerG > base.cornerG);
+  assert.ok(benchmark({ pressure: 28 }).cornerG < base.cornerG);
+  for (let bias of [50, 62])
+    assert.ok(benchmark({ bias }).brake100 > base.brake100);
+  assert.ok(
+    benchmark({ tyre: "Medium" }).cornerG > benchmark({ tyre: "Hard" }).cornerG,
+  );
+  assert.ok(
+    benchmark({ tyre: "Rain", wet: true }).cornerG >
+      benchmark({ tyre: "Inter", wet: true }).cornerG,
+  );
+  assert.ok(
+    benchmark({ tyre: "Inter", wet: true }).cornerG >
+      benchmark({ tyre: "Soft", wet: true }).cornerG,
+  );
+});
+test("front tyres and discs heat under braking and cool at rest", () => {
+  const p = new Car();
+  p.v = 75;
+  const stop = { gas: 0, brake: 1, turn: 0 };
+  for (let i = 0; i < 500; i++) p.step(stop, 0, 100, defaults);
+  assert.ok(p.brakeTemp > 300 && p.longG < -1);
+  assert.ok(p.tyreTemps[0] > p.tyreTemps[2]);
+  const hot = p.brakeTemp;
+  p.recover();
+  assert.equal(p.longG, 0);
+  for (let i = 0; i < 5 / dt; i++) p.step(stop, 0, 100, defaults);
+  assert.ok(p.brakeTemp < hot);
+  assert.equal(p.heat, p.tyreTemps.reduce((a, b) => a + b, 0) / 4);
+});
+test("outside tyres heat when turning and softer compounds wear faster", () => {
+  function turn(tyre) {
+    const p = new Car();
+    p.v = 35;
+    const options = { ...defaults, tyre };
+    for (let i = 0; i < 350; i++)
+      p.step({ turn: 1, gas: 0.35, brake: 0 }, 0, 100, options);
+    assert.ok(
+      p.tyreTemps[0] > p.tyreTemps[1] && p.tyreTemps[2] > p.tyreTemps[3],
+    );
+    return p.wear / p.s;
+  }
+  assert.ok(turn("Soft") > turn("Hard"));
+});

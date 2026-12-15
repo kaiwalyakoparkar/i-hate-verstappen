@@ -1,0 +1,1 @@
+Browser racing for keyboard and touch players. Assume a first-time player wants to launch immediately and a returning player wants to chase a best lap. Keep assists adjustable and preserve records locally.

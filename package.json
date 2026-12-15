@@ -1,0 +1,21 @@
+{
+  "name": "san-gp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "test": "node --experimental-strip-types --test test.mjs *.test.mjs",
+    "standalone": "node standalone.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0",
+    "esbuild": "0.28.1",
+    "playwright": "1.61.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
+  }
+}

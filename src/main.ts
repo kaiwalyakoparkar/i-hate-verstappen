@@ -1,0 +1,927 @@
+import { projectTrack } from "./projection";
+import { mountGarage } from "./garage";
+import { telemetry } from "./telemetry";
+import { armLights, lights } from "./start";
+import { mountPicker } from "./picker";
+import { botColors, botEntries } from "./grid";
+import { venue } from "./courses";
+import { Timing } from "./timing";
+import { trails, clearTrails } from "./trails";
+import { RaceAudio } from "./audio";
+import { Car, dt, clamp, defaults, raceGap, resolveContact } from "./sim";
+import {
+  L,
+  mod,
+  profile,
+  at,
+  pose,
+  line,
+  bends,
+  cam,
+  renderer,
+  draw,
+  car,
+  weather,
+} from "./world";
+import { disclaimer, team } from "./brand";
+import css from "./style.css?inline";
+document.head.appendChild(document.createElement("style")).textContent = css;
+const $ = (id: string) => document.getElementById(id) as any;
+const read = (k: string, f: any) => {
+  try {
+    return JSON.parse(localStorage[k]) ?? f;
+  } catch {
+    return f;
+  }
+};
+const save = (k: string, v: any) => {
+  try {
+    localStorage[k] = JSON.stringify(v);
+  } catch {}
+};
+const opt = {
+  race: true,
+  time: "Day",
+  wet: false,
+  ...defaults,
+  line: false,
+  sound: true,
+  spokes: 20,
+  quality: innerWidth < 800 ? "Mobile" : "High",
+  camera: 0,
+  split: false,
+  laps: 3,
+  pace: 1,
+  ...read("sanWeekend", read("papayaWeekend", {})),
+};
+// Discard deprecated switches when loading a pre-rename setup.
+for (const k of Object.keys(opt))
+  if (
+    ![
+      "race",
+      "time",
+      "wet",
+      "line",
+      "sound",
+      "spokes",
+      "quality",
+      "camera",
+      "split",
+      "laps",
+      "pace",
+      ...Object.keys(defaults),
+    ].includes(k)
+  )
+    delete opt[k];
+const labels: any = {
+  steer: "Steering assist",
+  braking: "Brake assist",
+  tc: "Traction control",
+  abs: "ABS",
+  auto: "Automatic gears",
+  line: "Racing line",
+  sound: "Engine audio",
+};
+document.querySelector("main")!.innerHTML = `
+<section id="menu">
+<header><strong>///</strong> RACE WEEKEND <small>${venue.flag} &nbsp; ${venue.gp.toUpperCase()}</small></header>
+<article>
+
+<h1>SAN <em>GP</em></h1>
+<div class="tag"><b>27</b> MORRIS　<i></i>　${team.toUpperCase()}</div>
+<button id="venue"><svg id="outline" viewBox="0 0 96 66"></svg><small>SELECT CIRCUIT　⌄</small><br>${venue.gp}<div>${venue.name} · ${(L / 1000).toFixed(2)} km</div></button>
+<div class="pair" id="formats"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button></div>
+<div class="pair" id="conditions"><button id="sky"></button><button id="rain"></button><button id="laps"></button></div>
+<div id="duo">Morris · WASD　 /　 Hale · Arrows<br>First teammate across the line wins.</div>
+<div class="pair"><button id="go">Drive <span>↗</span></button><button id="garage">Garage</button><button id="settings">Settings</button></div>
+<div id="record"></div>
+<div id="spec"></div>
+</article><footer>${disclaimer}</footer></section>
+<dialog id="workshop"></dialog><dialog id="choose"></dialog>
+<dialog id="results"><button id="back">Close timing　×</button><div id="sheet"></div></dialog>
+<dialog id="panel"><h2>Settings</h2>
+${Object.keys(labels)
+  .map(
+    (k) =>
+      "<label>" + labels[k] + '<input type=checkbox id="' + k + '"></label>',
+  )
+  .join("")}
+<label>AI pace<select id="pace"><option value="0.83">Club</option><option value="1">Sport</option><option value="1.09">Pro</option></select></label>
+<label>Camera<select id="camera"><option value="0">Close chase</option><option value="4">Far chase</option><option value="5">Rear wing</option><option value="1">T-cam</option><option value="2">Cockpit</option><option value="3">Nose</option></select></label>
+<label>Graphics<select id=quality><option>Mobile</option><option>High</option><option>Ultra</option></select></label>
+<p>W throttle · S brake · A/D steer · X reverse · Arrow keys also work · Space for boost · Q/E shift · C camera · R recover · Esc pause · T timing · F performance</p>
+<button id="done">Done</button></dialog>
+<section hidden id="hud"><div id="timing"></div><div id="tower"></div><div id="lamps"></div><div id="launch"></div><div id="tags"></div><div id="second"></div><div id="camName"></div><div id="tools"><button id="times">TIMING</button><button id="recover">RESET</button><button id="reverse">REV</button><button id="boost">ERS</button><button id="down">−</button><button id="up">+</button><button id="view">CAM</button><button id="pause">Ⅱ</button></div>
+<canvas id="map" width="240" height="300"></canvas>
+<div id="notice"></div><div id="dash"></div><div id="pedals"></div><div id="touch"><div><button id="left">◀</button><button id="right">▶</button></div><div><button id="stop">BRK</button><button id="gas">GO</button></div></div>
+<div id="hint">W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE &nbsp; BOOST　 C &nbsp; CAMERA　 ESC &nbsp; PAUSE</div></section>
+<dialog id="break"><h2 id="result"></h2><div id="raceCard"></div><div id="podium"></div><button id="resume">Resume</button><button id="chart">Timing chart</button><button id="restart">Restart</button><button id="stint">Telemetry</button><button id="home">Menu</button></dialog>`;
+const player = car(),
+  ghost = car(0x99eaff, true);
+ghost.traverse((o: any) => {
+  if (o.material) {
+    o.material.transparent = true;
+    o.material.opacity = 0.32;
+  }
+});
+let bots = Array.from({ length: 19 }, (_, i) => ({
+  g: car(botColors[i], true),
+  braking: false,
+  lateralSpeed: 0,
+  s: 0,
+  d: 0,
+  v: 0,
+}));
+const mateIndex = botEntries.findIndex((b) => b.name === "Hale"),
+  mate = bots[mateIndex];
+let second = new Car(),
+  secondValid = true;
+const tags = bots.map((_, i) => {
+  let tag = document.createElement("div");
+  tag.style.borderLeft = "3px solid " + botEntries[i].team.css;
+  $("tags").append(tag);
+  return tag;
+});
+let state = "menu",
+  p = new Car(),
+  speeds = profile(false),
+  elapsed = 0,
+  lapStart = 0,
+  lap = 1,
+  frames: number[][] = [],
+  best: any = null,
+  valid = true,
+  lastLap = "",
+  fps = 0,
+  perf = false,
+  clock = 0;
+const key = () => venue.id + (opt.wet ? "rainLap2" : "dryLap2");
+const fmt = (t: number) =>
+  Math.floor(t / 60) + ":" + (t % 60).toFixed(3).padStart(6, "0");
+function resize() {
+  cam.aspect = innerWidth / innerHeight;
+  renderer.setPixelRatio(
+    Math.min(
+      devicePixelRatio,
+      { Mobile: 1, High: 1.5, Ultra: 2 }[opt.quality as string] || 1,
+    ),
+  );
+  renderer.setSize(innerWidth, innerHeight);
+}
+onresize = resize;
+function refresh() {
+  player.userData.fit(opt.tyre, opt.spokes);
+  clearTrails();
+  save("sanWeekend", opt);
+  resize();
+  weather(opt.wet, opt.time, opt.quality);
+  speeds = profile(opt.wet);
+  best = read(key(), null);
+  for (let id of ["solo", "mode", "versus"])
+    $(id).setAttribute(
+      "aria-pressed",
+      String(id === (!opt.race ? "solo" : opt.split ? "versus" : "mode")),
+    );
+  $("laps").hidden = !opt.race;
+  $("laps").textContent =
+    opt.laps + " lap" + (opt.laps === 1 ? "" : "s") + " ⇄";
+  $("duo").hidden = !opt.split;
+  $("hint").textContent = opt.split
+    ? "MORRIS　WASD · R RESET　　 HALE　ARROWS · P RESET　　 ESC PAUSE"
+    : "W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE BOOST　 C CAMERA　 T TIMING　 ESC PAUSE";
+  $("hud").classList.toggle("split", opt.split);
+  $("sky").textContent = opt.time + " ⇄";
+  $("rain").textContent = opt.wet ? "Rain ⇄" : "Dry ⇄";
+  $("record").textContent = opt.race
+    ? opt.split
+      ? "2 LOCAL DRIVERS　/　18 AI"
+      : "19 AI RIVALS　/　10 TEAMS"
+    : best
+      ? "BEST LAP   " + fmt(best.time)
+      : "PERSONAL BEST    —:——.———";
+  $("spec").textContent =
+    opt.tyre.toUpperCase() +
+    "  /  " +
+    opt.pressure +
+    " PSI    •    WINGS " +
+    opt.frontWing +
+    "–" +
+    opt.wing +
+    "    •    " +
+    opt.spokes +
+    " SPOKES";
+  line.visible = false;
+  ghost.visible = false;
+  bots.forEach((b) => (b.g.visible = false));
+}
+let board = new Timing(),
+  nextSample = 0;
+mountPicker((id) => read(id + (opt.wet ? "rainLap2" : "dryLap2"), null)?.time);
+$("times").onclick = () => {
+  pause();
+  $("chart").click();
+};
+$("chart").onclick = () => {
+  $("sheet").innerHTML = board.report();
+  $("results").showModal();
+};
+$("back").onclick = () => $("results").close();
+mountGarage(opt, player, refresh, venue.name);
+refresh();
+for (const id of ["solo", "mode", "versus"])
+  $(id).onclick = () => {
+    opt.race = id !== "solo";
+    opt.split = id === "versus";
+    refresh();
+  };
+$("laps").onclick = () => {
+  opt.laps = opt.laps === 1 ? 3 : opt.laps === 3 ? 5 : 1;
+  refresh();
+};
+$("sky").onclick = () => {
+  opt.time =
+    opt.time === "Day" ? "Sunset" : opt.time === "Sunset" ? "Night" : "Day";
+  refresh();
+};
+$("rain").onclick = () => {
+  opt.wet = !opt.wet;
+  opt.tyre = opt.wet ? "Rain" : "Soft";
+  refresh();
+};
+$("settings").onclick = () => {
+  for (let k of [...Object.keys(labels), "quality", "pace", "camera"])
+    $(k)[labels[k] ? "checked" : "value"] = opt[k];
+  $("panel").showModal();
+};
+$("done").onclick = () => {
+  for (let k in labels) opt[k] = $(k).checked;
+  opt.pace = +$("pace").value;
+  opt.camera = +$("camera").value;
+  opt.quality = $("quality").value;
+  $("panel").close();
+  refresh();
+};
+const keys = new Set<string>();
+const audio = new RaceAudio();
+function unlock() {
+  if (opt.sound) audio.start();
+}
+$("up").onclick = () => (p.gear = Math.min(8, p.gear + 1));
+$("down").onclick = () => (p.gear = Math.max(1, p.gear - 1));
+function start() {
+  telemetry.reset(opt, venue.name);
+  board = new Timing(opt.laps);
+  armLights(opt.sound);
+  second = new Car();
+  secondValid = true;
+  nextSample = 0;
+  $("tower").innerHTML = "";
+  clearTrails();
+  $("up").hidden = $("down").hidden = opt.auto;
+  unlock();
+  $("break").close();
+  $("menu").hidden = true;
+  $("hud").hidden = false;
+  line.visible = opt.line;
+  p = new Car();
+  if (opt.race) p.d = 2.6;
+  bots.forEach((b, i) => {
+    b.s = (i + 1) * 8;
+    b.braking = false;
+    b.lateralSpeed = 0;
+    b.d = i % 2 ? 2.6 : -2.6;
+    b.v = 0;
+    b.g.visible = opt.race;
+  });
+  if (opt.split) {
+    bots[0].s = mate.s;
+    bots[0].d = mate.d;
+    second.d = mate.d = -2.6;
+    second.s = mate.s = 0;
+  }
+  board.sample(0, 0, opt.race ? bots : [], true);
+  $("tower").innerHTML = board.tower();
+  state = "drive";
+  elapsed = -3;
+  lapStart = 0;
+  lap = 1;
+  frames = [];
+  valid = true;
+  lastLap = "";
+  keys.clear();
+}
+$("go").onclick = $("restart").onclick = start;
+function pause(end = false) {
+  if (state !== "drive") return;
+  state = "pause";
+  if (elapsed > 0 && elapsed > board.me.t)
+    board.sample(elapsed, p.s, opt.race ? bots : [], valid);
+  audio.pause();
+  keys.clear();
+  $("podium").innerHTML = end
+    ? (opt.split
+        ? "<h3>" + (second.s > p.s ? "Hale" : "Morris") + " wins the duel</h3>"
+        : "") +
+      board.rows
+        .slice(0, 3)
+        .map(
+          (r, i) =>
+            '<p style="padding-left:12px;border-left:4px solid ' +
+            r.team.css +
+            '">P' +
+            (i + 1) +
+            "　" +
+            r.name +
+            " · " +
+            r.team.name +
+            "</p>",
+        )
+        .join("")
+    : "";
+  $("result").textContent = end
+    ? (opt.split ? (second.s>p.s?"Hale wins · ":"Morris wins · ") : "P" + rank() + " / 20 · ") + fmt(elapsed)
+    : "Paused";
+  telemetry.save(end ? $("result").textContent : undefined);
+  $("raceCard").innerHTML = "";
+  $("resume").hidden = end;
+  $("break").showModal();
+  $("break").scrollTop = 0;
+  if (end) telemetry.card($("raceCard"), $("result").textContent);
+}
+$("pause").onclick = () => pause();
+$("break").oncancel = (e: Event) => e.preventDefault();
+$("resume").onclick = () => {
+  state = "drive";
+  $("break").close();
+  unlock();
+};
+$("home").onclick = () => {
+  state = "menu";
+  $("break").close();
+  $("menu").hidden = false;
+  $("hud").hidden = true;
+  refresh();
+};
+$("view").onclick = () => {
+  const order = [0, 4, 5, 1, 2, 3];
+  opt.camera = order[(order.indexOf(opt.camera) + 1) % order.length];
+  $("camName").textContent = [
+    "Close chase",
+    "T-cam",
+    "Cockpit",
+    "Nose",
+    "Far chase",
+    "Rear wing",
+  ][opt.camera];
+  $("camName")
+    .getAnimations()
+    .forEach((a: Animation) => a.cancel());
+  $("camName").animate(
+    [{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }],
+    1400,
+  );
+  save("sanWeekend", opt);
+};
+$("recover").onclick = () => {
+  p.recover();
+  valid = false;
+};
+onblur = () => {
+  keys.clear();
+  pause();
+};
+onkeydown = (e) => {
+  if (
+    $("workshop").open ||
+    e.repeat ||
+    $("panel").open ||
+    $("results").open ||
+    $("choose").open
+  )
+    return;
+  if (e.code === "Escape") {
+    if (state === "pause" && !$("resume").hidden) $("resume").click();
+    else pause();
+    return;
+  }
+  if (state !== "drive") return;
+  e.preventDefault();
+  keys.add(e.code);
+  if (e.code === "KeyC") $("view").click();
+  if (e.code === "KeyT") $("times").click();
+  if (e.code === "KeyF") perf = !perf;
+  if (opt.split && e.code === "KeyP") {
+    second.recover();
+    secondValid = false;
+  }
+  if (e.code === "KeyR") {
+    p.recover();
+    valid = false;
+  }
+  if (!opt.auto)
+    p.gear = clamp(p.gear + +(e.code === "KeyE") - +(e.code === "KeyQ"), 1, 8);
+};
+onkeyup = (e) => keys.delete(e.code);
+let gas: number | null = null,
+  brake: number | null = null;
+for (let [id, k] of Object.entries({
+  left: "ArrowLeft",
+  right: "ArrowRight",
+  gas: "ArrowUp",
+  stop: "ArrowDown",
+  reverse: "KeyX",
+  boost: "Space",
+})) {
+  let el = $(id);
+  el.onpointerdown = (e: PointerEvent) => {
+    el.setPointerCapture(e.pointerId);
+    keys.add(k);
+    if (id === "gas") gas = 1;
+  };
+  el.onpointermove = (e: PointerEvent) => {
+    if ((id === "gas" || id === "stop") && el.hasPointerCapture(e.pointerId)) {
+      const pedal = clamp(
+        ((el.getBoundingClientRect().bottom - e.clientY) / el.offsetHeight) *
+          1.6,
+        0,
+        1,
+      );
+      if (id === "gas") gas = pedal;
+      else brake = pedal;
+    }
+  };
+  el.onlostpointercapture = () => {
+    keys.delete(k);
+    if (id === "gas") gas = null;
+    if (id === "stop") brake = null;
+  };
+}
+const held = (a: string, b: string) =>
+  +(keys.has(a) || (!opt.split && keys.has(b)));
+let padDown = false,
+  padUp = false;
+function input() {
+  let pad = navigator.getGamepads?.()[0],
+    trigger = (i: number) => pad?.buttons[i]?.value || 0;
+  if (!opt.auto) {
+    if (trigger(4) > 0.5 && !padDown) p.gear = Math.max(1, p.gear - 1);
+    if (trigger(5) > 0.5 && !padUp) p.gear = Math.min(8, p.gear + 1);
+  }
+  padDown = trigger(4) > 0.5;
+  padUp = trigger(5) > 0.5;
+  return {
+    turn:
+      held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft") ||
+      (Math.abs(pad?.axes[0] || 0) > 0.1 ? pad!.axes[0] : 0),
+    gas: Math.max(trigger(7), held("KeyW", "ArrowUp") * (gas ?? 1)),
+    brake: Math.max(trigger(6), held("KeyS", "ArrowDown") * (brake ?? 1)),
+    reverse: keys.has("KeyX") || trigger(1) > 0.5,
+    boost: keys.has("Space") || trigger(0),
+  };
+}
+function rank() {
+  return 1 + bots.filter((b) => b.s >= opt.laps * L || b.s > p.s).length;
+}
+function tick(u: any) {
+  elapsed += dt;
+  if (elapsed < 0) {
+    p.rpm = 3500 + u.gas * 8300;
+    p.gas = u.gas;
+    p.brake = u.brake;
+    return;
+  }
+  if (opt.split) {
+    const i = Math.floor(mod(second.s));
+    second.step(
+      {
+        gas: +keys.has("ArrowUp"),
+        brake: +keys.has("ArrowDown"),
+        turn: +keys.has("ArrowRight") - +keys.has("ArrowLeft"),
+        boost: keys.has("ShiftRight"),
+        reverse: keys.has("Slash"),
+      },
+      bends[i],
+      speeds[mod(i + 10)],
+      { ...opt, auto: true },
+    );
+    secondValid = Math.abs(second.d) <= 9.4;
+    mate.s = second.s;
+    mate.d = second.d;
+    mate.v = second.v;
+    mate.braking = second.brake > 0.1;
+  }
+  let draft = 0;
+  const finish = opt.laps * L;
+  if (opt.race)
+    for (let [i, b] of bots.entries()) {
+      if (b.s >= finish) continue;
+      const gap = raceGap(b.s - p.s, L);
+      if (gap > 0 && gap < 34 && Math.abs(b.d - p.d) < 2)
+        draft = Math.max(draft, 1 - gap / 34);
+      if (opt.split && b === mate) continue;
+      let dest =
+        Math.abs(gap) < 14
+          ? p.d > 0
+            ? -3
+            : 3
+          : Math.sin(i * 23 + b.s * 0.004) * 3.4;
+      let target = speeds[Math.floor(mod(b.s))] * (0.72 + 0.011 * i) * opt.pace;
+      for (const a of bots) {
+        if (a === b || a.s >= finish) continue;
+        const lead = raceGap(a.s - b.s, L);
+        if (lead > 0 && lead < 9 && Math.abs(a.d - b.d) < 2.2) {
+          dest = a.d > 0 ? -4 : 4;
+          target = Math.min(target, a.v * 0.94);
+        }
+      }
+      const laneChange = clamp((dest - b.d) / dt, -3, 3);
+      b.lateralSpeed = laneChange + ((b.lateralSpeed ?? 0) - laneChange) * 0.97;
+      b.d = clamp(b.d + dt * b.lateralSpeed, -21.84, 21.84);
+      b.braking = target < b.v - 1;
+      b.v += clamp(target - b.v, -dt * 25, dt * (8 + i * 0.21));
+      b.s += dt * b.v;
+      if (b.s >= finish) {
+        b.s = finish;
+        b.g.visible = false;
+      }
+    }
+  const i = Math.floor(mod(p.s));
+  p.step(u, bends[i], speeds[mod(i + 10)], opt, draft);
+  if (opt.race) {
+    for (let j = 0; j < bots.length; j++) {
+      const b = bots[j];
+      if (b.s >= finish) continue;
+      const body = opt.split && b === mate ? second : b;
+      if (p.s < finish) resolveContact(p, body, L);
+      for (let k = 0; k < j; k++) {
+        const other = bots[k];
+        if (other.s < finish)
+          resolveContact(body, opt.split && other === mate ? second : other, L);
+      }
+    }
+    if (opt.split) {
+      mate.s = second.s;
+      mate.d = second.d;
+      mate.v = second.v;
+      secondValid = Math.abs(second.d) <= 9.4;
+    }
+    for (const b of bots)
+      if (b.s >= finish && (!opt.split || b !== mate)) {
+        b.s = finish;
+        b.g.visible = false;
+      }
+  }
+
+  if (Math.abs(p.d) > 9.4) valid = false;
+  if (!opt.race && frames.length <= (elapsed - lapStart) * 25)
+    frames.push([p.s - (lap - 1) * L, p.d, p.yaw + p.drift]);
+  if (
+    elapsed >= nextSample ||
+    p.s >= L * lap ||
+    (opt.split && second.s >= opt.laps * L)
+  ) {
+    board.sample(elapsed, p.s, opt.race ? bots : [], valid);
+    telemetry.sample(elapsed, p);
+    nextSample = elapsed + 0.05;
+    $("tower").innerHTML = board.tower();
+  }
+  if (opt.split && second.s >= opt.laps * L) {
+    pause(true);
+    return;
+  }
+  if (p.s >= L * lap) {
+    let time = elapsed - lapStart;
+    if (!opt.race && valid && (!best || time < best.time)) {
+      best = { time, frames };
+      save(key(), best);
+    }
+    lastLap = valid ? fmt(time) : "Track limits";
+    lapStart = elapsed;
+    lap++;
+    frames = [];
+    valid = true;
+    if (opt.race && lap > opt.laps) pause(true);
+  }
+}
+let ctx = $("map").getContext("2d");
+const route = Array.from({ length: Math.ceil(L / 8) }, (_, i) => at(i * 8));
+const xx = route.map((a) => a.x),
+  zz = route.map((a) => a.z);
+const centerX = (Math.min(...xx) + Math.max(...xx)) / 2,
+  centerZ = (Math.min(...zz) + Math.max(...zz)) / 2;
+const factor = Math.min(
+  207 / (Math.max(...xx) - Math.min(...xx)),
+  262 / (Math.max(...zz) - Math.min(...zz)),
+);
+const onMap = (a: { x: number; z: number }) =>
+  projectTrack(a.x, a.z, centerX, centerZ, factor, 240, 300) as [
+    number,
+    number,
+  ];
+const shape = new Path2D();
+route.forEach((a) => shape.lineTo(...onMap(a)));
+shape.closePath();
+function map() {
+  ctx.clearRect(0, 0, 240, 300);
+  ctx.strokeStyle = "#10131ab0";
+  ctx.lineWidth = 11;
+  ctx.stroke(shape);
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 5;
+  ctx.stroke(shape);
+  function dot(s: number, r: number, c: string) {
+    let a = at(s);
+    ctx.beginPath();
+    ctx.arc(...onMap(a), r, 0, 7);
+    ctx.fillStyle = c;
+    ctx.fill();
+  }
+  dot(L / 3, 5, "#52ffc6");
+  dot((2 * L) / 3, 5, "#52ffc6");
+  if (opt.race)
+    bots.forEach((b) => {
+      if (b.g.visible) dot(b.s, 4, "#779dff");
+    });
+  const [x, y] = onMap(at(p.s, p.d));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-player.rotation.y);
+  ctx.beginPath();
+  ctx.moveTo(0, -17);
+  ctx.lineTo(12, 12);
+  ctx.lineTo(0, 7);
+  ctx.lineTo(-12, 12);
+  ctx.closePath();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#100d09";
+  ctx.stroke();
+  ctx.fillStyle = "#ff901e";
+  ctx.fill();
+  ctx.restore();
+}
+function delta() {
+  if (elapsed < 0 || opt.race || !best || !valid) return "";
+  let a = 0,
+    b = best.frames.length - 1,
+    dist = mod(p.s);
+  while (a < b) {
+    let mid = (a + b) >> 1;
+    if (best.frames[mid][0] < dist) a = mid + 1;
+    else b = mid;
+  }
+  let gap = elapsed - lapStart - a / 25;
+  return "<br>Δ " + (gap >= 0 ? "+" : "") + gap.toFixed(2) + " s";
+}
+function drawTags() {
+  const taken: { x: number; y: number }[] = [];
+  bots.forEach((b, i) => {
+    const el = tags[i],
+      dist = b.s - p.s;
+    el.hidden = true;
+    if (
+      opt.split ||
+      !opt.race ||
+      !b.g.visible ||
+      dist < 3 ||
+      dist > 85 ||
+      taken.length >= 3
+    )
+      return;
+    const pt = b.g.position.clone();
+    pt.y += 1.62;
+    pt.project(cam);
+    const x = ((pt.x + 1) * innerWidth) / 2,
+      y = ((1 - pt.y) * innerHeight) / 2;
+    if (
+      pt.z > 1 ||
+      pt.z < 0 ||
+      x < 60 ||
+      x > innerWidth - 60 ||
+      y < 60 ||
+      taken.some((q) => Math.abs(q.x - x) < 116 && Math.abs(q.y - y) < 25)
+    )
+      return;
+    taken.push({ x, y });
+    el.hidden = false;
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    el.textContent = botEntries[i].name + "  " + Math.round(dist) + " m";
+  });
+}
+function render(t: number, deltaTime: number) {
+  cam.clearViewOffset();
+  if (state === "menu") {
+    pose(player, 0, 0);
+    player.userData.setRain(opt.wet, t / 1000, false);
+    player.userData.update?.(0, 0, 1, 3500, 0, 0);
+    // Fit the rear three-quarter silhouette to the space beside the
+    // controls, or above them in portrait. Preserve the lens angle as
+    // the layout changes rather than altering the car's proportions.
+    const panel = document
+      .querySelector("#menu article")
+      ?.getBoundingClientRect();
+    const stacked = cam.aspect <= 1 || (panel?.width ?? 0) > innerWidth * 0.69;
+    const left = stacked
+      ? 0.04
+      : Math.min(0.67, (panel?.right ?? innerWidth * 0.4) / innerWidth + 0.026);
+    const right = 0.966;
+    const top = stacked ? 0.071 : 0.19;
+    const bottom = stacked
+      ? Math.max(
+          0.218,
+          Math.min(
+            0.55,
+            (panel?.top ?? innerHeight * 0.45) / innerHeight - 0.027,
+          ),
+        )
+      : 0.895;
+    const span = Math.max(
+      0.634 / (right - left),
+      (0.24 * cam.aspect) / (bottom - top),
+    );
+    const motion = (player.userData.menuMotion ??= window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ));
+    const arc = motion?.matches ? 0 : Math.sin(t * 0.00021);
+    cam.fov = (360 / Math.PI) * Math.atan(span / (2 * cam.aspect));
+    cam.position.set(4.62 + 0.28 * arc, 1.19 + 0.05 * arc, -5.48 + 0.23 * arc);
+    cam.lookAt(0, 0.56, 0);
+    cam.setViewOffset(
+      innerWidth,
+      innerHeight,
+      innerWidth * (0.5 - (left + right) / 2 + 0.032 / span),
+      innerHeight * (0.5 - (top + bottom) / 2 + (0.022 * cam.aspect) / span),
+      innerWidth,
+      innerHeight,
+    );
+  } else {
+    pose(player, p.s, p.d, p.yaw + p.drift);
+    player.userData.setRain(opt.wet, elapsed, p.brake > 0.1);
+    if (opt.race)
+      for (const b of bots) {
+        pose(
+          b.g,
+          b.s,
+          b.d,
+          opt.split && b === mate ? second.yaw + second.drift : 0,
+        );
+        b.g.userData.setRain(opt.wet, elapsed, b.braking);
+      }
+    let sample =
+      !opt.race && best?.frames[Math.floor((elapsed - lapStart) * 25)];
+    ghost.visible = !!sample;
+    if (sample) pose(ghost, sample[0], sample[1], sample[2]);
+    player.userData.update?.(
+      p.wheel,
+      p.v * (p.reverse ? -1 : 1),
+      p.gear,
+      p.rpm,
+      p.brake,
+      deltaTime,
+    );
+    const [y, z, focus, fov] = [
+      [1.59, -5.25, 0.14, 53],
+      [1.33, -0.39, 0.69, 71],
+      [0.9, 0.21, 0.82, 77],
+      [0.41, 2.34, 0.43, 70],
+      [2.64, -7.45, 0.28, 56],
+      [1.26, -4.95, 0.47, 60],
+    ][opt.camera];
+    const offset = Math.abs(p.d),
+      rough = offset > 16 ? 0.042 : offset > 8 ? 0.024 : 0.002;
+    const shake =
+      Math.sin(p.s * 2.9) * rough * Math.min(1, p.v / 16) +
+      p.impact * 0.05 * Math.sin(t * 0.07);
+    cam.aspect = ((opt.split ? 0.5 : 1) * innerWidth) / innerHeight;
+    const extra = Math.max(0, 1.13 / cam.aspect - 1);
+    cam.fov = fov + p.v * 0.052;
+    cam.position.copy(
+      player.localToWorld(
+        at(0).set(0, y + shake, z - (z < -3 ? extra * 2.1 : 0)),
+      ),
+    );
+    cam.lookAt(
+      player.localToWorld(
+        at(0).set(-p.side * 0.009, focus - p.brake * 0.14 + shake * 0.4, 10),
+      ),
+    );
+    cam.rotateZ(0.00059 * p.side);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    drawTags();
+    trails(p, player, bots, opt.wet, deltaTime);
+    if (opt.sound) {
+      audio.pack(p, opt.race ? bots.filter((b) => b.g.visible) : [], elapsed);
+      audio.update(p, opt.wet);
+    }
+
+    lights(elapsed, opt.sound);
+    $("notice").textContent =
+      elapsed < 0
+        ? ""
+        : offset > 16
+          ? "GRAVEL"
+          : offset > 9.4
+            ? "OFF TRACK"
+            : Math.cos(p.yaw) < -0.3
+              ? "WRONG WAY"
+              : p.impact > 0.2
+                ? "CONTACT"
+                : "";
+    $("hud").classList.toggle("fast", p.v > 14);
+    $("pedals").style.setProperty("--gas", p.gas);
+    $("pedals").style.setProperty("--brake", p.brake);
+    $("timing").innerHTML =
+      (opt.race ? "P" + rank() + " / 20　" : "") +
+      "LAP " +
+      Math.min(lap, opt.race ? opt.laps : lap) +
+      (opt.race ? " / " + opt.laps : "") +
+      "<br><b>" +
+      fmt(Math.max(0, elapsed - lapStart)) +
+      "</b><br>" +
+      (lastLap ? "LAST " + lastLap : best ? "BEST " + fmt(best.time) : "") +
+      delta() +
+      (!valid ? "<br>LAP INVALID" : "") +
+      (p.damage ? "<br>WING DAMAGE" : "") +
+      (perf ? "<br>" + fps + " FPS" : "");
+    $("dash").innerHTML =
+      '<i style="width:' +
+      p.rpm / 140 +
+      '%"></i><em>' +
+      (p.reverse ? "R" : p.gear) +
+      "</em> " +
+      Math.round(p.v * 3.6) +
+      " <small>KM/H</small><div>ERS " +
+      Math.round(p.energy * 100) +
+      "%　" +
+      Math.round(p.heat) +
+      "°C　" +
+      Math.round(100 - p.wear * 100) +
+      "%</div>";
+    map();
+  }
+  cam.updateProjectionMatrix();
+  if (!opt.split || state === "menu") {
+    cam.aspect = innerWidth / innerHeight;
+    cam.updateProjectionMatrix();
+    draw(t, state === "menu" ? 0 : p.v, opt.split && state !== "menu");
+  } else {
+    const w = Math.floor(innerWidth / 2),
+      h = innerHeight;
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, w, h);
+    renderer.setViewport(0, 0, w, h);
+    draw(t, state === "menu" ? 0 : p.v, opt.split && state !== "menu");
+    renderer.setScissor(w, 0, innerWidth - w, h);
+    renderer.setViewport(w, 0, innerWidth - w, h);
+    cam.position.copy(
+      mate.g.localToWorld(
+        at(0).set(0, 1.76, -5.6 - Math.max(0, 1.13 / cam.aspect - 1) * 2.1),
+      ),
+    );
+    cam.lookAt(mate.g.localToWorld(at(0).set(0, 0.16, 10)));
+    cam.fov = 55 + second.v * 0.05;
+    cam.updateProjectionMatrix();
+    draw(t, second.v, true);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, innerWidth, h);
+    const place =
+      1 +
+      bots.filter((b) => b !== mate && b.s > second.s).length +
+      Number(p.s >= second.s);
+    $("second").textContent =
+      "HALE   P" +
+      place +
+      "   ·   " +
+      Math.round(second.v * 3.6) +
+      " KM/H   ·   L" +
+      Math.min(opt.laps, 1 + Math.floor(Math.max(0, second.s) / L)) +
+      (secondValid ? "" : "   ·   OFF");
+  }
+}
+let prev = performance.now(),
+  acc = 0,
+  count = 0;
+function loop(t: number) {
+  let delta = Math.min(0.1, (t - prev) / 1000);
+  prev = t;
+  count++;
+  if (t - clock >= 1000) {
+    fps = Math.round((count * 1000) / (t - clock));
+    count = 0;
+    clock = t;
+  }
+  if (state === "drive") {
+    acc += delta;
+    const u = input();
+    while (acc >= dt && state === "drive") {
+      tick(u);
+      acc -= dt;
+    }
+  }
+  if (!$("workshop").open && state !== "pause") render(t, delta);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+if ("serviceWorker" in navigator && import.meta.env.PROD)
+  navigator.serviceWorker.register("./sw.js");
