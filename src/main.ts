@@ -522,7 +522,10 @@ $("go").onclick = () => {
 $("restart").onclick = start;
 $("roomCode").oninput = () =>
   ($("roomCode").value = $("roomCode").value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
-$("roomCode").onkeydown = (e: KeyboardEvent) => e.key === "Enter" && $("join").click();
+// Braces matter: an on* handler that returns false cancels the keystroke.
+$("roomCode").onkeydown = (e: KeyboardEvent) => {
+  if (e.key === "Enter") $("join").click();
+};
 $("join").onclick = () => {
   const code = $("roomCode").value;
   $("netMsg").textContent = net.isCode(code)
