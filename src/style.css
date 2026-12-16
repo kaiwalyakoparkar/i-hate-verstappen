@@ -2197,3 +2197,99 @@ footer {
     animation-name: flag-still;
   }
 }
+
+/* Single-view desktop broadcast graphics. */
+#liveClock { display:none }
+#hud.broadcast {
+  --unit: clamp(11px,min(1.02vw,1.82vh),19px);
+  --glass: linear-gradient(110deg,#0a0e19ed,#10131fc9);
+  --aqua:#67efde;
+  --trim:#ff832e;
+}
+.broadcast :is(#timing,#tower,#liveClock,#dash) {
+  font: 700 var(--unit)/1.15 "Arial Narrow",Arial,sans-serif;
+  font-variant-numeric: tabular-nums;
+  color:white;
+  text-transform:uppercase;
+  background:var(--glass);
+  padding:0;
+  border:0;
+  letter-spacing:.015em;
+}
+.broadcast :is(#timing,#liveClock) {top:2.8%;width:17em}
+.broadcast #timing {left:2.1%}
+.broadcast #timing b,.broadcast #liveClock b {font-size:1.04em}
+.broadcast :is(.sessionHead,.lineup,.stat,.clockFace) {
+  display:flex;align-items:center;justify-content:space-between;
+}
+.broadcast .sessionHead {
+  justify-content:flex-start; gap:1em;
+  background:linear-gradient(100deg,#151922,#202536a1);
+  font:bold italic 1.24em Arial;
+  border-bottom:1px solid #ffffff60;
+}
+.broadcast .sessionHead strong {
+  background:var(--trim);color:#10131b;font:italic 1000 1.2em Arial;
+  padding:.25em .8em .25em .38em;
+  clip-path:polygon(0 0,100% 0,86% 100%,0 100%);
+}
+.broadcast .lineup {border-left:.27em solid var(--trim);padding:.47em .8em}
+.broadcast .stat {border-top:1px solid #ffffff38;color:#ced2dc;padding:.52em .84em;font-size:.88em}
+.broadcast .stat b {color:white}
+.broadcast #raceAlert:not(:empty) {padding:.42em .75em;color:#ffca75;background:#211a18}
+.broadcast #tower {top:calc(2.8% + 10.15em);left:2.1%;width:17em;transform:none}
+.broadcast #tower .sectors {display:none}
+.broadcast #tower .entry {font-size:.87em;padding:.42em .72em;text-transform:none}
+.broadcast #tower .own {background:#ff8627}
+.broadcast #liveClock {display:block;right:2.1%;width:19em}
+#bands {display:flex;gap:.3em;padding:.45em .46em 0;text-align:center;font-size:.84em}
+#bands div {flex:1;color:#ced2dc;border-bottom:.22em solid #ffffff59;padding-bottom:.28em}
+#bands .current {color:white;border-color:var(--aqua)}
+.clockFace {padding:.32em .7em;border-left:.26em solid var(--trim)}
+#trackName {font-style:italic;font-size:.9em}
+.broadcast #liveClock #lapClock {font-size:1.93em;letter-spacing:-.04em}
+.broadcast #dash {
+  --power: #ffac50;
+  bottom:4%; right:2.1%; width:18.5em; min-width:0;
+  background:none; text-align:left;
+}
+.broadcast #dash.harvest {--power:var(--aqua)}
+.broadcast #dash div {font:inherit;margin:0}
+.broadcast #dash .velocity {
+  display:flex; align-items:stretch; gap:.25em; margin:0 0 .25em 2.5em;
+}
+.broadcast #dash .speedStack {
+  flex:1; text-align:right; padding:.55em 1.15em .3em 0;
+  background:linear-gradient(100deg,#11152185,#090d18f5 70%);
+  clip-path:polygon(12% 0,100% 0,100% 100%,0 100%);
+}
+.broadcast #dash #aeroMode {font-size:.73em;letter-spacing:.14em;color:#e2e5ee}
+.broadcast #dash .speedLine {display:flex;justify-content:flex-end;align-items:baseline;gap:.6em}
+.speedLine b {font:900 3.5em/.99 Arial;letter-spacing:-.065em}
+.speedLine small {font:800 .76em Arial;color:#d0d5e0}
+.broadcast #dash .transmission {
+  width:4.7em;display:grid;place-content:center;text-align:center;
+  background:var(--trim);color:#12151b;border-radius:0 .85em 0 0;
+}
+.transmission b {font:900 3em/.98 Arial}
+.broadcast #dash #gearMode {font-size:.69em;letter-spacing:.1em}
+.broadcast #dash.upshift .transmission {background:#fff1d3}
+.broadcast #dash .powerPack {
+  background:var(--glass);padding:.68em .86em .58em;border-radius:.75em 0 0 0;
+}
+.broadcast #dash .batteryLine,.broadcast #dash .engineLine {
+  display:flex;align-items:center;justify-content:space-between;gap:.8em;
+  font-size:.79em;letter-spacing:.045em;
+}
+.batteryLine b {font-size:1.14em}
+.broadcast #dash .batteryTrack {
+  flex:1;height:.42em;background:linear-gradient(to right,var(--power) var(--charge),#ffffff30 0);
+}
+.broadcast #dash #flow {color:var(--power);width:5.4em;text-align:right}
+.broadcast #dash .engineLine {margin-top:.7em;color:#c1c7d2;font-size:.72em}
+.broadcast #pedals {width:calc(18.5 * var(--unit));right:2.1%;bottom:calc(4% - 3px);height:3px}
+.broadcast #map {bottom:3%;left:2%;width:min(15vw,19vh)}
+.broadcast #tools {top:auto;bottom:9%;right:50%;transform:translateX(50%);transition:opacity .2s}
+.broadcast.fast #tools:not(:hover):not(:focus-within) {opacity:0}
+.broadcast #tools button {font-size:11px;padding:8px 12px}
+.broadcast #hint {bottom:2%;max-width:48%;white-space:normal;text-align:center;padding:5px}

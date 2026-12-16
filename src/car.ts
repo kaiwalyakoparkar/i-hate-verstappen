@@ -1,7 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { scene } from "./world";
+import { scene, mirrorMap } from "./world";
 import { botEntries, playerEntry } from "./grid.ts";
 
 type Point = [number, number, number];
@@ -359,10 +359,10 @@ export function car(color = playerEntry.team.color, simple = false) {
     ? finish(color, 0.28)
     : new T.MeshPhysicalMaterial({
         color,
-        roughness: 0.24,
-        metalness: 0.14,
-        clearcoat: 0.86,
-        clearcoatRoughness: 0.12,
+        roughness: 0.34,
+        metalness: 0.32,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.19,
       });
   const black = finish(0x101116, 0.395, 0.22),
     rubber = finish(0x202023, 0.81, 0),
@@ -386,7 +386,9 @@ export function car(color = playerEntry.team.color, simple = false) {
     });
     weave.wrapS = weave.wrapT = T.RepeatWrapping;
     // Keep the weave just above pixel size in the close chase view.
-    weave.repeat.setScalar(0.29);
+    weave.repeat.setScalar(1.35);
+    black.roughness = .49;
+    black.envMapIntensity = .54;
     black.map = weave;
     black.color.set(0xffffff);
     black.userData.weave = true;
@@ -529,7 +531,9 @@ export function car(color = playerEntry.team.color, simple = false) {
       const uv: number[] = [];
       for (const [z] of sections)
         for (let j = 0; j < stride; j++)
-          uv.push(j / n, 1 - Math.max(0.002, (z - 0.46) / 2.09));
+          uv.push(j / n, m.userData.coaming
+            ? (z + .32) / 1.01
+            : 1 - Math.max(.002, (z - .46) / 2.09));
       geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     }
     mesh(geo, m);
@@ -608,7 +612,9 @@ export function car(color = playerEntry.team.color, simple = false) {
     [-1.97, 0, 0.35, 0.14, 0.16],
     [-0.83, 0, 0.41, 0.29, 0.27],
     [-0.36, 0, 0.43, 0.36, 0.295],
-    [0.46, 0, 0.425, 0.33, 0.244],
+    [-0.19, 0, 0.34, 0.33, 0.135],
+    [0.49, 0, 0.34, 0.33, 0.125],
+    [0.63, 0, 0.465, 0.31, 0.244],
     [0.97, 0, 0.445, 0.244, 0.16],
     [1.67, 0, 0.388, 0.14, 0.122],
     [2.05, 0, 0.31, 0.121, 0.095],
@@ -649,17 +655,100 @@ export function car(color = playerEntry.team.color, simple = false) {
   );
   box(black, [0, 1.144, -0.44], 0.078, 0.08, 0.136, 0.019);
   box(paint, [0, 1.19, -0.44], 0.318, 0.048, 0.095, 0.021);
+  // Open cockpit with a recessed tub and separate raised coaming.
+  // Satin carbon around the driver. Wrap the fabric along the tub,
+  // leaving an exposed team-colour edge under the lacquer.
+  const rim = simple ? paint : new T.MeshPhysicalMaterial({
+    roughness: .51, metalness: .46, clearcoat: .17,
+    clearcoatRoughness: .28, envMapIntensity: .5, specularIntensity: .42,
+  });
+  if (!simple) {
+    rim.userData.coaming = true;
+    // Directional variations in the resin break up long specular bands.
+    rim.roughnessMap = texture(256,256,c => {
+      for (let y=0; y<256; y++) for (let x=0; x<256; x++) {
+        const strand = ((x>>2)+(y>>2))%4 < 2;
+        const value = (strand ? 212 : 238) + 12*Math.cos((strand ? x : y)*pi/2);
+        c.fillStyle = "rgb(0,"+value+",0)";
+        c.fillRect(x,y,1,1);
+      }
+    });
+    rim.roughnessMap.colorSpace = T.NoColorSpace;
+    rim.roughnessMap.wrapS = rim.roughnessMap.wrapT = T.RepeatWrapping;
+    rim.roughnessMap.repeat.set(5,6);
+    rim.map = texture(1024, 1024, c => {
+      const tile = document.createElement("canvas");
+      tile.width = tile.height = 16;
+      const ctx = tile.getContext("2d")!;
+      for (let y=0;y<16;y++) for (let x=0;x<16;x++) {
+        const warp = ((x>>2) + (y>>2)) % 4 < 2;
+        const shade = (warp ? 22 : 12) + [0,5,7,2][(warp ? x : y)%4];
+        ctx.fillStyle = "rgb("+shade+","+(shade+3)+","+(shade+10)+")";
+        ctx.fillRect(x,y,1,1);
+      }
+      c.fillStyle = c.createPattern(tile,"repeat")!;
+      c.fillRect(0,0,1024,1024);
+      c.fillStyle = "#" + paint.color.getHexString();
+      c.fillRect(185,0,11,1024);
+      c.fillRect(316,0,11,1024);
+      c.fillStyle = "#ccd1d6";
+      c.fillRect(202,0,2,1024);
+      c.fillRect(308,0,2,1024);
+      c.translate(256,638);
+      c.rotate(-Math.PI/2);
+      c.textAlign = "center";
+      c.font = "italic 900 40px Arial";
+      c.fillText("SAN   /   27",0,13,152);
+    });
+  }
+  box(dark, [0, .51, .2], .52, .08, .74, .025);
+  for (const f of [-1, 1]) {
+    skin(rim, [
+      [-.32, f*.25, .58, .074, .156],
+      [.13, f*.27, .57, .08, .198],
+      [.47, f*.248, .58, .087, .184],
+      [.69, f*.166, .57, .115, .126],
+    ]);
+    if (!simple) {
+      for (const z of [.14, .36]) {
+        const x = f * (.27 - (z-.13)*.065);
+        const y = .768 - (z-.13)*.012;
+        rod(metal, [x,y-.007,z], [x,y+.003,z], .008);
+        rod(dark, [x,y+.003,z], [x,y+.004,z], .0035);
+      }
+    }
+    box(dark, [f*.201, .565, .19], .035, .234, .69, .016);
+
+  }
   skin(black, [
-    [-0.33, 0, 0.692, 0.28, 0.09],
-    [0.09, 0, 0.655, 0.29, 0.085],
-    [0.47, 0, 0.63, 0.243, 0.068],
-    [0.59, 0, 0.635, 0.16, 0.056],
+    [.566, 0, .564, .208, .128],
+    [.64, 0, .575, .242, .159],
+    [.74, 0, .567, .226, .135],
   ]);
+  box(dark, [0,.52,.5], .41,.13,.114,.025);
+  const headStart = g.children.length;
   const helmet = mesh(
     new T.SphereGeometry(0.163, simple ? 10 : 40, simple ? 8 : 24),
-    simple ? paint : finish(0xc9f124, 0.22),
+    paint,
     [0, 0.822, -0.017],
   );
+  if (!simple) {
+    // Wrap the helmet in concentric painted bands around the crown.
+    const shell = finish(0xffffff, .28, .26);
+    shell.map = texture(1024, 512, c => {
+      c.fillStyle = "#10151e";
+      c.fillRect(0,0,1024,512);
+      for (const [y,h] of [[0,62],[70,5],[94,32],[137,3],[254,93]]) {
+        c.fillStyle = "#"+paint.color.getHexString();
+        c.fillRect(0,y,1024,h);
+      }
+      for (const y of [66,88,131,244,360]) {
+        c.fillStyle = "#ded6bf";
+        c.fillRect(0,y,1024,3);
+      }
+    });
+    helmet.material = shell;
+  }
   helmet.scale.z = 1.14;
   helmet.userData.rigid = true;
   box(black, [0, 0.864, 0.12], 0.29, 0.082, 0.111, 0.04);
@@ -669,6 +758,8 @@ export function car(color = playerEntry.team.color, simple = false) {
     for (const f of [-1, 1])
       rod(black, [f * 0.072, 0.963, -0.08], [f * 0.062, 0.968, 0.033], 0.012);
   }
+  const headParts = g.children.slice(headStart);
+  const haloStart = g.children.length;
   const path = new T.CatmullRomCurve3(
     [
       [-0.274, 0.744, -0.245],
@@ -682,12 +773,38 @@ export function car(color = playerEntry.team.color, simple = false) {
       [0.274, 0.744, -0.245],
     ].map((a) => v(a as Point)),
   );
-  mesh(
-    new T.TubeGeometry(path, simple ? 12 : 72, 0.026, simple ? 6 : 14),
-    black,
-  );
+  const hoop = new T.TubeGeometry(path, simple ? 12 : 96, .045, simple ? 6 : 32);
+  if (simple) mesh(hoop, black);
+  else {
+    const coating = finish(0xffffff, .34, .2);
+    coating.map = texture(2048, 128, c => {
+      c.fillStyle = "#171921";
+      c.fillRect(0,0,2048,128);
+      c.textAlign = "center";
+      c.fillStyle = "#efeee8";
+      c.font = "italic 900 39px Arial";
+      c.fillText("SAN GP",1024,77,130);
+      c.font = "bold 28px Arial";
+      for (const x of [816,1232]) c.fillText("RACING",x,74,108);
+    });
+    const {uv, normal} = hoop.attributes;
+    for (let i=0; i<uv.count; i++)
+      uv.setXY(i, 1-uv.getX(i), .5+.5*normal.getY(i));
+    mesh(hoop, coating);
+  }
   const pillar = rod(black, [0, 1.07, 0.531], [0, 0.638, 0.667], 0.023);
-  pillar.scale.x = 0.42;
+  pillar.scale.x = .6;
+  if (!simple) {
+    // Curved fillet where the central strut meets the hoop.
+    const joint = mesh(new T.LatheGeometry([
+      new T.Vector2(.011,0), new T.Vector2(.019,.046),
+      new T.Vector2(.034,.074), new T.Vector2(.058,.099),
+      new T.Vector2(.095,.116), new T.Vector2(.126,.122),
+    ], 36), black, [0,.934,.536]);
+    joint.scale.set(.74,1,.3);
+    joint.rotation.x = -.26;
+    joint.position.z = .567;
+  }
   if (!simple) {
     for (const f of [-1, 1]) {
       // Paint witness stripes on each halo cheek, plus the mounting rivets.
@@ -699,7 +816,7 @@ export function car(color = playerEntry.team.color, simple = false) {
           shift ? metal : paint,
           p.clone().sub(tangent).toArray(),
           p.add(tangent).toArray(),
-          0.0266,
+          0.0456,
         );
       }
       for (let j = 0; j < 4; j++)
@@ -710,6 +827,10 @@ export function car(color = playerEntry.team.color, simple = false) {
           0.005,
         );
     }
+  }
+  // Keep the halo above the sightline after the body compression pass.
+  for (const part of g.children.slice(haloStart)) {
+    part.userData.halo = true;
   }
   // Main planes, flaps and beam wing.
   for (let i = 0; i < 3; i++) {
@@ -933,12 +1054,12 @@ export function car(color = playerEntry.team.color, simple = false) {
     for (const z of [front, tail]) {
       for (const j of [-1, 1])
         for (const h of [0.222, 0.503])
-          rod(black, p(0.15, h, z + j * 0.403), p(0.785, h - 0.045, z), 0.019);
-      rod(black, p(0.186, 0.542, z + 0.14), p(0.721, 0.206, z), 0.021);
+          rod(black, p(z === front ? .075 : .15, z === front && j === 1 ? (h > .4 ? .345 : .284) : h, z + j * 0.403), p(0.785, h - 0.045, z), 0.019);
+      rod(black, p(z === front ? .078 : .186, z === front ? .398 : .542, z + .14), p(0.721, 0.206, z), 0.021);
     }
-    rod(black, p(0.266, 0.635, 0.524), p(0.571, 0.716, 0.547), 0.014);
-    box(paint, p(0.584, 0.729, 0.571), 0.19, 0.074, 0.113, 0.031);
-    box(dark, p(0.584, 0.729, 0.515), 0.163, 0.053, 0.008, 0.004);
+    rod(black, p(0.266, 0.635, 0.524), p(0.571, 0.994, 0.547), 0.014);
+    box(black, p(0.584, 1.006, 0.571), 0.19, 0.074, 0.113, 0.031);
+    box(black, p(0.584, 1.006, 0.509), 0.163, 0.053, 0.008, 0.004);
     if (!simple) {
       for (let i = 0; i < 9; i++)
         box(
@@ -961,7 +1082,7 @@ export function car(color = playerEntry.team.color, simple = false) {
           0.433,
         ).rotation.y = -f * 0.137;
       rod(black, p(0.771, 0.127, -1.04), p(0.83, 0.16, 0.31), 0.023);
-      rod(metal, p(0.647, 0.569, 0.312), p(0.619, 0.716, 0.572), 0.007);
+      rod(metal, p(0.647, 0.569, 0.312), p(0.619, 0.994, 0.572), 0.007);
     }
   }
   // One shared pair of disc materials. Cooling between corners leaves a
@@ -1167,9 +1288,20 @@ export function car(color = playerEntry.team.color, simple = false) {
     const pos = geo.getAttribute("position");
     for (let i = 0; i < pos.count; i++) {
       pos.setZ(i, stretch(pos.getZ(i)));
-      if (lower) pos.setY(i, squash(pos.getY(i)));
+      if (lower) {
+        const y = pos.getY(i);
+        pos.setY(i, squash(y) + (o.userData.halo ? (.14 - .22 * Math.max(0, .536 - pos.getZ(i) / 1.07143)) * T.MathUtils.smoothstep(y, .74, 1.06) : 0));
+      }
     }
     if (lower) geo.computeVertexNormals();
+  }
+  if (!simple) {
+    const head = new T.Group();
+    head.add(...headParts);
+    head.position.y = .105;
+    batch(head);
+    g.add(head);
+    g.userData.head = head;
   }
   batch(g);
   // Soft proximity shadow under the plank, wings and four contact patches.
@@ -1256,8 +1388,22 @@ export function car(color = playerEntry.team.color, simple = false) {
     rubber.bumpMap = rubber.map;
   };
 
+  const glass = new T.MeshBasicMaterial({map: mirrorMap, color: 0xd2deed});
+  for (const f of [-1,1]) {
+    const pane = new T.PlaneGeometry(.16,.05);
+    const uv = pane.attributes.uv;
+    for (let i=0; i<uv.count; i++)
+      uv.setX(i, (f > 0 ? 1 : .5) - uv.getX(i)*.5);
+    const mirror = mesh(pane, glass, [f*.584,.55+(.456*.6),stretch(.503)]);
+    mirror.rotation.y = pi;
+    mirror.scale.y = .6;
+  }
+  const textile = finish(0x191b22, .94, 0);
+  textile.envMapIntensity = .36;
+  const seam = finish(0x85421e, .85, 0);
   const wheel = new T.Group();
-  wheel.position.set(0, 0.65, stretch(0.523));
+  wheel.position.set(0, 0.677, stretch(0.523));
+  wheel.scale.setScalar(.84);
   g.add(wheel);
   box(black, [0, 0, 0], 0.316, 0.183, 0.068, 0.024, wheel);
   for (let f of [-1, 1]) {
@@ -1265,15 +1411,15 @@ export function car(color = playerEntry.team.color, simple = false) {
     for (let j = 0; j < 4; j++)
       box(
         [red, gold, metal, paint][j],
-        [f * 0.107, 0.051 - j * 0.034, -0.034],
+        [f * 0.107, 0.051 - j * 0.034, -0.043],
         0.024,
         0.024,
         0.019,
         0.009,
         wheel,
       );
-    box(black, [f * 0.161, -0.054, -0.042], 0.086, 0.143, 0.097, 0.036, wheel);
-    box(paint, [f * 0.16, -0.055, -0.093], 0.071, 0.027, 0.01, 0.005, wheel);
+    box(textile, [f * 0.161, -0.054, -0.042], 0.086, 0.143, 0.097, 0.036, wheel);
+    box(seam, [f * 0.16, -0.055, -0.093], 0.063, 0.005, 0.01, 0.005, wheel);
   }
   for (const f of [-1, 1]) {
     // Ribbed rotary selectors, shift paddles and knuckle guards.
@@ -1316,6 +1462,29 @@ export function car(color = playerEntry.team.color, simple = false) {
         0.002,
         wheel,
       );
+  }
+  // Raised bezel, glove seams and contrasting grip panels.
+  for (const f of [-1, 1]) {
+    box(metal, [0, f*.053, -.036], .174, .002, .003, .0008, wheel);
+    box(textile, [f*.159, .037, -.047], .048, .083, .028, .012, wheel);
+    for (let j = 0; j < 4; j++) {
+      const y = .065 - j*.024;
+      box(dark, [f*.158, y, -.06], .044, .019, .014, .006, wheel);
+      box(seam, [f*.162, y, -.068], .018, .002, .002, .0007, wheel);
+    }
+    box(textile, [f*.131, -.014, -.073], .036, .065, .046, .017, wheel)
+      .rotation.z = f*.42;
+  }
+  for (const f of [-1, 1]) {
+    const sleeve = mesh(new T.CylinderGeometry(.051,.079,.31,24), textile,
+      [f*.188,-.138,-.175],wheel);
+    sleeve.rotation.x = 1.03;
+    sleeve.rotation.z = f*.17;
+    for (const j of [0,1,2]) {
+      const cuff = mesh(new T.CylinderGeometry(.061,.062,.009,24), j===1 ? seam : textile,
+        [f*.176,-.101-j*.009,-.113-j*.015],wheel);
+      cuff.rotation.copy(sleeve.rotation);
+    }
   }
   batch(wheel);
   const lcd = texture(256, 128, () => {});
@@ -1383,9 +1552,9 @@ export function car(color = playerEntry.team.color, simple = false) {
       rotors[axle].emissiveIntensity = 3.25 * hot ** 2;
     }
 
-    const kph = Math.floor(Math.abs(speed) * 3.6),
+    const kph = Math.round(Math.abs(speed) * 3.6),
       lights = Math.floor(rpm / 900),
-      key = gear + "/" + kph + "/" + lights;
+      key = gear + "/" + kph + "/" + lights + "/" + Math.round(rpm / 100) + "/" + Math.round(brake * 30);
     if (last === key) return;
     last = key;
     const c = lcd.image.getContext("2d");
@@ -1403,13 +1572,23 @@ export function car(color = playerEntry.team.color, simple = false) {
       c.fillRect(4 + i * 18, 3, 14, 15);
     }
     c.fillStyle = "#fff";
-    c.font = "bold 106px monospace";
-    c.fillText(gear, 20, 112);
-    c.font = "bold 58px monospace";
-    c.fillText(kph, 117, 82);
-    c.font = "bold 24px monospace";
-    c.fillStyle = "#ff9123";
-    c.fillText("KM/H", 119, 112);
+    c.fillStyle = "#121b22";
+    c.fillRect(3, 23, 83, 101);
+    c.fillRect(91, 23, 162, 51);
+    c.font = "bold 94px monospace";
+    c.fillStyle = "#fff";
+    c.fillText(gear, 15, 108);
+    c.font = "bold 44px monospace";
+    c.fillText(String(kph).padStart(3, "0"), 96, 64);
+    c.font = "bold 19px monospace";
+    c.fillStyle = "#ffac56";
+    c.fillText("KM/H", 191, 61);
+    c.fillStyle = "#63efd1";
+    c.fillText("RPM " + Math.round(rpm / 100) * 100, 96, 98);
+    c.fillStyle = "#202c35";
+    c.fillRect(96, 108, 154, 11);
+    c.fillStyle = brake > .05 ? "#ff5043" : "#49dac8";
+    c.fillRect(96, 108, 154 * Math.min(1, brake > .05 ? brake : rpm / 13000), 11);
     lcd.needsUpdate = true;
   };
   g.userData.update();

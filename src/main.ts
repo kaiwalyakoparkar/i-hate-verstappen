@@ -28,6 +28,7 @@ import {
   bends,
   cam,
   renderer,
+  updateMirrors,
   draw,
   car,
   weather,
@@ -145,7 +146,7 @@ ${Object.keys(labels)
 <label>Graphics<select id=quality><option>Mobile</option><option>High</option><option>Ultra</option></select></label>
 <p>W throttle · S brake · A/D steer · X reverse · Arrow keys also work · Space for boost · Q/E shift · C camera · R recover · Esc pause · T timing · F performance</p>
 <button id="done">Done</button></dialog>
-<section hidden id="hud"><div id="timing"></div><div id="tower"></div><div id="lamps"></div><div id="launch"></div><div id="flag" role="status"></div><div id="tags"></div><div id="second"></div><div id="camName"></div><div id="tools"><button id="times">TIMING</button><button id="recover">RESET</button><button id="reverse">REV</button><button id="boost">ERS</button><button id="down">−</button><button id="up">+</button><button id="view">CAM</button><button id="pause">Ⅱ</button></div>
+<section hidden id="hud"><div id="liveClock"></div><div id="timing"></div><div id="tower"></div><div id="lamps"></div><div id="launch"></div><div id="flag" role="status"></div><div id="tags"></div><div id="second"></div><div id="camName"></div><div id="tools"><button id="times">TIMING</button><button id="recover">RESET</button><button id="reverse">REV</button><button id="boost">ERS</button><button id="down">−</button><button id="up">+</button><button id="view">CAM</button><button id="pause">Ⅱ</button></div>
 <canvas id="map" width="240" height="300"></canvas>
 <div id="notice"></div><div id="dash"></div><div id="pedals"></div><div id="touch"><div><button id="left">◀</button><button id="right">▶</button></div><div><button id="stop">BRK</button><button id="gas">GO</button></div></div>
 <div id="hint">W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE &nbsp; BOOST　 C &nbsp; CAMERA　 ESC &nbsp; PAUSE</div></section>
@@ -863,6 +864,12 @@ const onMap = (a: { x: number; z: number }) =>
 const shape = new Path2D();
 route.forEach((a) => shape.lineTo(...onMap(a)));
 shape.closePath();
+const sectorPaths = [0,1,2].map(i => {
+  const path = new Path2D();
+  for (let j=0;j<=240;j++) path.lineTo(...onMap(at(L*(i+j/240)/3)));
+  return path;
+});
+const wideHud = matchMedia("(pointer:fine) and (min-width: 900px) and (min-height: 560px)");
 function map() {
   ctx.clearRect(0, 0, 240, 300);
   ctx.strokeStyle = "#10131ab0";
@@ -870,7 +877,17 @@ function map() {
   ctx.stroke(shape);
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 5;
-  ctx.stroke(shape);
+  if ($("hud").classList.contains("broadcast")) {
+    sectorPaths.forEach((path,i) => {
+      ctx.strokeStyle = ["#61ebdd","#c4a1ff","#ffd375"][i];
+      ctx.stroke(path);
+    });
+    const [x,y] = onMap(at(0));
+    for (let i=0;i<4;i++) for (let j=0;j<3;j++) {
+      ctx.fillStyle = (i+j)%2 ? "#141622" : "#fff";
+      ctx.fillRect(x+i*4,y-14+j*4,4,4);
+    }
+  } else ctx.stroke(shape);
   function dot(s: number, r: number, c: string) {
     let a = at(s);
     ctx.beginPath();
@@ -913,6 +930,65 @@ function delta() {
   }
   let gap = elapsed - lapStart - a / 25;
   return "<br>Δ " + (gap >= 0 ? "+" : "") + gap.toFixed(2) + " s";
+}
+// Keep the instruments mounted so live telemetry only updates changed values.
+function updateBroadcast() {
+  if (!$("sessionType")) {
+    $("timing").innerHTML = `
+      <div class="sessionHead"><strong>SGP</strong><div id="sessionType"></div></div>
+      <div class="lineup"><b id="position"></b> <div id="lapCount"></div></div>
+      <div class="stat">Personal best<b id="pbTime"></b></div>
+      <div class="stat">Previous<b id="prevTime"></b></div>
+      <div id="raceAlert"></div>`;
+    $("liveClock").innerHTML = `
+      <div id="bands"><div>S1</div><div>S2</div><div>S3</div></div>
+      <div class="clockFace"><div id="trackName"></div><b id="lapClock"></b></div>
+      <div class="stat"><div id="lapMetres"></div><b id="gapTime"></b></div>`;
+    $("dash").innerHTML = `
+      <div class="velocity">
+        <div class="speedStack"><div id="aeroMode"></div>
+          <div class="speedLine"><b id="speedNo"></b> <small>KM/H</small></div>
+        </div>
+        <div class="transmission"><b id="gearNo"></b><div id="gearMode"></div></div>
+      </div>
+      <div class="powerPack">
+        <div class="batteryLine"><div>ERS <b id="battery"></b></div>
+          <div class="batteryTrack"></div><div id="flow"></div></div>
+        <div class="engineLine"><div id="revCount"></div><div id="tyreState"></div></div>
+      </div>`;
+  }
+  function set(id: string, value: string) {
+    if ($(id).textContent !== value) $(id).textContent = value;
+  }
+  set("sessionType", opt.online ? "Online race" : opt.race ? "Grand Prix" : "Time trial");
+  set("position", opt.race ? "P"+rank()+" / "+(bots.length+1) : "27  MORRIS");
+  set("lapCount", "LAP "+(opt.race ? Math.min(lap,opt.laps)+" / "+opt.laps : lap));
+  set("pbTime", best ? fmt(best.time) : "—");
+  set("prevTime", lastLap || "—");
+  set("raceAlert", [!valid && "LAP INVALID", p.damage && "WING DAMAGE", perf && fps+" FPS"].filter(Boolean).join(" · "));
+  set("trackName", venue.name);
+  set("lapClock", fmt(Math.max(0,elapsed-lapStart)));
+  set("lapMetres", "Lap distance");
+  set("gapTime", Math.floor(clamp(p.s-(lap-1)*L,0,L))+" m"+delta().replace("<br>","  "));
+  const active = board.me.splits.length % 3;
+  board.me.sectors.forEach((time,i) => {
+    const band = $("bands").children[i];
+    const label = "S"+(i+1)+(Number.isFinite(time) ? "  "+time.toFixed(2) : "");
+    if (band.textContent !== label) band.textContent = label;
+    band.classList.toggle("current",active===i);
+  });
+  set("gearNo", p.reverse ? "R" : String(p.gear));
+  set("speedNo", String(Math.round(p.v*3.6)));
+  set("gearMode", opt.auto ? "Auto" : "Man");
+  set("revCount", Math.round(p.rpm)+" RPM");
+  set("battery", Math.round(p.energy*100)+"%");
+  set("flow", p.brake>0 && p.energy<1 ? "Harvest" :
+    p.energy>0 && p.gas>.8 && !p.brake && p.v>16 ? "Deploy" : "Ready");
+  set("aeroMode", p.straight && p.brake<.05 && p.v>30 ? "Straight mode" : "Corner mode");
+  set("tyreState", Math.round(p.heat)+"°C · "+Math.round(100-p.wear*100)+"% tyres");
+  $("dash").style.setProperty("--charge", (p.energy*100)+"%");
+  $("dash").classList.toggle("upshift", p.rpm >= 12000);
+  $("dash").classList.toggle("harvest", p.brake>0 && p.energy<1);
 }
 type Tagged = { s: number; g: any; name: string; css: string };
 // Rivals as seen from one driver: split screen swaps Hale's car for Morris's.
@@ -1074,11 +1150,11 @@ function render(t: number, deltaTime: number) {
       deltaTime,
     );
     const [y, z, focus, fov] = [
-      [1.32, -5.7, 0.3, 46],
-      [1.12, -0.39, 0.6, 71],
-      [0.83, 0.25, 0.75, 77],
+      [2.04, -7.6, 0.12, 49],
+      [1.49, -0.52, -2.18, 54],
+      [0.862, -0.057, 0.47, 67],
       [0.41, 2.34, 0.43, 70],
-      [1.6, -8.5, 0.3, 50],
+      [2.52, -9.6, 0.15, 51],
       [1.26, -4.95, 0.47, 60],
     ][opt.camera];
     const offset = Math.abs(p.d),
@@ -1088,7 +1164,7 @@ function render(t: number, deltaTime: number) {
       p.impact * 0.05 * Math.sin(t * 0.07);
     cam.aspect = ((opt.split ? 0.5 : 1) * innerWidth) / innerHeight;
     const extra = Math.max(0, 1.13 / cam.aspect - 1);
-    cam.fov = fov + p.v * 0.052;
+    cam.fov = fov + p.v * (z < -3 ? 0.026 : 0.012);
     cam.position.copy(
       player.localToWorld(
         at(0).set(0, y + shake, z - (z < -3 ? extra * 2.1 : 0)),
@@ -1125,36 +1201,45 @@ function render(t: number, deltaTime: number) {
     $("hud").classList.toggle("fast", p.v > 14);
     $("pedals").style.setProperty("--gas", p.gas);
     $("pedals").style.setProperty("--brake", p.brake);
-    $("timing").innerHTML =
-      (opt.race ? "P" + rank() + " / " + (bots.length + 1) + "　" : "") +
-      "LAP " +
-      Math.min(lap, opt.race ? opt.laps : lap) +
-      (opt.race ? " / " + opt.laps : "") +
-      "<br><b>" +
-      fmt(Math.max(0, elapsed - lapStart)) +
-      "</b><br>" +
-      (lastLap ? "LAST " + lastLap : best ? "BEST " + fmt(best.time) : "") +
-      delta() +
-      (!valid ? "<br>LAP INVALID" : "") +
-      (p.damage ? "<br>WING DAMAGE" : "") +
-      (perf ? "<br>" + fps + " FPS" : "");
-    $("dash").innerHTML =
-      '<i style="width:' +
-      p.rpm / 140 +
-      '%"></i><em>' +
-      (p.reverse ? "R" : p.gear) +
-      "</em> " +
-      Math.round(p.v * 3.6) +
-      " <small>KM/H</small><div>ERS " +
-      Math.round(p.energy * 100) +
-      "%　" +
-      Math.round(p.heat) +
-      "°C　" +
-      Math.round(100 - p.wear * 100) +
-      "%</div>";
+    const broadcast = wideHud.matches && !opt.split;
+    $("hud").classList.toggle("broadcast", broadcast);
+    if (broadcast) updateBroadcast();
+    else {
+      $("timing").innerHTML =
+        (opt.race ? "P" + rank() + " / " + (bots.length + 1) + "　" : "") +
+        "LAP " +
+        Math.min(lap, opt.race ? opt.laps : lap) +
+        (opt.race ? " / " + opt.laps : "") +
+        "<br><b>" +
+        fmt(Math.max(0, elapsed - lapStart)) +
+        "</b><br>" +
+        (lastLap ? "LAST " + lastLap : best ? "BEST " + fmt(best.time) : "") +
+        delta() +
+        (!valid ? "<br>LAP INVALID" : "") +
+        (p.damage ? "<br>WING DAMAGE" : "") +
+        (perf ? "<br>" + fps + " FPS" : "");
+      $("dash").innerHTML =
+        '<i style="width:' +
+        p.rpm / 140 +
+        '%"></i><em>' +
+        (p.reverse ? "R" : p.gear) +
+        "</em> " +
+        Math.round(p.v * 3.6) +
+        " <small>KM/H</small><div>ERS " +
+        Math.round(p.energy * 100) +
+        "%　" +
+        Math.round(p.heat) +
+        "°C　" +
+        Math.round(100 - p.wear * 100) +
+        "%</div>";
+    }
     map();
   }
+  // The eye camera sits inside the helmet. Keep the near plane close
+  // enough to retain the halo all the way to the edge of the viewport.
+  player.userData.head.visible = state === "menu" || opt.camera !== 2;
   cam.updateProjectionMatrix();
+  if (state !== "menu" && (opt.camera === 1 || opt.camera === 2)) updateMirrors(player, t);
   if (!opt.split || state === "menu") {
     cam.aspect = innerWidth / innerHeight;
     cam.updateProjectionMatrix();
@@ -1174,6 +1259,7 @@ function render(t: number, deltaTime: number) {
       ),
     );
     cam.lookAt(mate.g.localToWorld(at(0).set(0, 0.16, 10)));
+    player.userData.head.visible = true;
     cam.fov = 55 + second.v * 0.05;
     cam.updateProjectionMatrix();
     draw(t, second.v, true);

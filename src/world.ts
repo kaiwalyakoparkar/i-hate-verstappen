@@ -153,9 +153,9 @@ function panorama(wet: boolean, time: string) {
           data[i + 1] = n * 0.93;
           data[i + 2] = n;
         } else {
-          data[i] = (224 - height * 183) * (1 - cloud) + cloud * light + glow;
+          data[i] = (224 - height * 131) * (1 - cloud) + cloud * light + glow;
           data[i + 1] =
-            (233 - height * 124) * (1 - cloud) + cloud * light + glow * 0.91;
+            (233 - height * 104) * (1 - cloud) + cloud * light + glow * 0.91;
           data[i + 2] =
             (240 - height * 63) * (1 - cloud) +
             cloud * (light + 4) +
@@ -217,7 +217,7 @@ function surface(type: string) {
         let b = road
           ? 66 +
             base +
-            n * 46 -
+            n * 29 -
             rubber * 0.72 +
             noise(u * 256, v * 9) * 10 +
             (rand() > 0.986 ? 42 : 0)
@@ -291,7 +291,7 @@ const asphalt = surface("road");
 const road = new T.MeshStandardMaterial({
   map: asphalt,
   bumpMap: asphalt,
-  bumpScale: 0.012,
+  bumpScale: 0.006,
   roughness: 0.88,
 });
 const gravel = new T.MeshLambertMaterial({ map: surface("gravel") });
@@ -315,6 +315,20 @@ function detail(
  float blotch=texture2D(map,coarseUV).g;
  diffuseColor.rgb*=${road ? "clamp(.61+fineGrain.g*2.36+blotch*1.42,.70,1.64)" : "clamp(.60+fineGrain.g*1.65+blotch*.73,.67,1.62)"};
  `,
+    );
+    // Polished rubber catches the sun more sharply than the aggregate.
+    if (road) shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <roughnessmap_fragment>",
+      `#include <roughnessmap_fragment>
+       if (roughness > .5) {
+         float polish = 1. - smoothstep(.035,.105,sampledDiffuseColor.g);
+         roughnessFactor += .055 - .16*polish + .28*(fineGrain.g-.10);
+       }`,
+    ).replace(
+      "#include <lights_fragment_end>",
+      `#include <lights_fragment_end>
+       // Keep grid markings readable in the low sun on dry asphalt.
+       if (roughness > .5) reflectedLight.directSpecular *= .29;`,
     );
   };
   mat.customProgramCacheKey = () => (road ? "road-detail" : "field-detail");
@@ -662,7 +676,10 @@ const lamps = Array.from({ length: small ? 2 : 4 }, () => {
   scene.add(lamp);
   return lamp;
 });
-const pitWindows = new T.MeshLambertMaterial({
+const pitWindows = new T.MeshStandardMaterial({
+  metalness: 0.48,
+  roughness: 0.18,
+  envMapIntensity: 1.35,
   color: 0x274252,
   emissive: 0xffcb80,
 });
@@ -682,6 +699,19 @@ for (let f of [-1, 1]) {
 for (let s = 5; s < 276; s += 12) {
   add(s, 30.6, 4.55, 13, 9.1, 12.1, 0x9ca2a7);
   add(s, 24, 2.2, 0.22, 4.36, 11.3, 0x272a2c);
+  // Recessed roller doors, service lights and the hospitality balcony.
+  for (const offset of [-3, 3]) {
+    const bay = s + offset;
+    add(bay, 23.72, 2.1, .28, 4.2, .18, 0xa2a9ae, flat);
+    add(bay, 23.63, 4.04, .36, .08, 4.6, 0xfff4da, lights);
+    for (let j = 0; j < 7; j++)
+      add(bay, 23.84, 1.55 + j * .34, .14, .045, 5.48, 0x59616a, flat);
+  }
+  add(s, 22.88, 4.93, 2.42, .18, 12, 0xbfc4c8);
+  for (const y of [5.42, 5.94, 8.96])
+    add(s, 21.74, y, .09, .085, 12, 0xccd2d5, flat);
+  for (let j = -6; j < 6; j += 2)
+    add(s+j, 21.74, 5.46, .08, 1.04, .08, 0x9ca4ab, flat);
   add(s, 23.8, 4.6, 0.62, 0.48, 12, 0xd35220);
   add(s, 23.87, 6.84, 0.32, 3.39, 12.1, 0xffffff, pitWindows);
   add(s, 29.4, 9.51, 17, 0.58, 12.15, 0xe4e8e9);
@@ -711,6 +741,11 @@ for (let [s, f] of [
     add(s + j, f * 35, 6.8, 0.33, 13.6, 0.33, 0xc5cbd0);
     add(s + j, f * 30, 11.76, 14, 0.25, 0.25, 0x828991, steel, 0, -f * 0.17);
   }
+  // Exposed cross beams and longitudinal rails under the canopy.
+  for (let j = -27; j <= 27; j += 4.5)
+    add(s+j, f*30, 12.98, 15.6, .38, .18, 0xbfc5cc, flat, 0, f*.12);
+  for (const d of [24, 28, 32])
+    add(s, f*d, 12.7+(d-30)*.12, .15, .19, 57, 0x909aa2, flat);
   add(s, f * 30, 13.42, 16, 0.46, 57, 0xe3e7e8, steel, 0, f * 0.12);
   add(s, f * 22.7, 14.2, 0.6, 0.86, 57, 0x384351);
   add(s, f * 26, 0.95, 1, 1.9, 56, 0xa3a6ab);
@@ -985,15 +1020,20 @@ export function weather(wet: boolean, time: string = "Day", quality = "High") {
     sunset = time === "Sunset",
     key = time + wet;
   if (sunset) sunlight.set(0.255, 0.154, 1).normalize();
-  else sunlight.set(0.74, 0.66, 0.32).normalize();
+  else if (!wet && !night) {
+    // Raking daylight along each circuit's home straight.
+    sunlight.copy(at(40)).sub(at(0)).normalize()
+      .applyAxisAngle(new T.Vector3(0, 1, 0), 0.105)
+      .setY(0.24).normalize();
+  } else sunlight.set(0.74, 0.66, 0.32).normalize();
   if (!skies.has(key)) skies.set(key, panorama(wet, time));
   scene.background = scene.environment = skies.get(key)!;
   sundisc.visible = sunset && !wet;
   scene.backgroundIntensity = night ? 0.9 : 1;
   scene.environmentIntensity = night ? 1.28 : sunset ? 1.13 : 0.83;
-  sun.intensity = night ? 0.51 : wet ? 0.96 : sunset ? 3.8 : 3.36;
+  sun.intensity = night ? 0.51 : wet ? 0.96 : sunset ? 3.8 : 4.2;
   sun.color.set(
-    night ? 0x95baff : wet ? 0xcfdcff : sunset ? 0xffae68 : 0xffedd6,
+    night ? 0x95baff : wet ? 0xcfdcff : sunset ? 0xffae68 : 0xffe3c4,
   );
   ambient.intensity = night ? 0.81 : sunset ? 1.15 : 1.12;
   ambient.color.set(night ? 0x94b8ff : sunset ? 0xe6d5ff : 0xddeeff);
@@ -1007,7 +1047,7 @@ export function weather(wet: boolean, time: string = "Day", quality = "High") {
         ? 0x9eafbd
         : desert
           ? 0xf0ddbb
-          : 0xe1ebf0;
+          : 0xe7dfd3;
   scene.fog = new T.FogExp2(
     horizon,
     wet ? 0.005 : night ? 0.0036 : desert ? 0.0029 : 0.00215,
@@ -1015,15 +1055,39 @@ export function weather(wet: boolean, time: string = "Day", quality = "High") {
   leafMaterial.color
     .set(sunset ? 0xffd7b0 : 0xffffff)
     .multiplyScalar(night ? 0.09 : sunset ? 0.74 : wet ? 0.69 : 1.21);
-  road.color.set(wet ? 0x838b98 : 0xffffff);
-  road.roughness = wet ? 0.245 : night ? 0.68 : 0.85;
-  road.envMapIntensity = wet ? 2.5 : 0.79;
+  road.color.set(wet ? 0x838b98 : night ? 0xffffff : 0xc2bcb8);
+  road.roughness = wet ? 0.245 : night ? 0.68 : 0.61;
+  road.envMapIntensity = wet ? 2.5 : night ? 0.79 : 0.42;
   power = night ? 1950 : sunset ? 500 : wet ? 360 : 0;
   bloom.opacity = night ? 0.94 : sunset ? 0.48 : wet ? 0.26 : 0;
   lights.color.setScalar(night ? 6 : sunset ? 3 : 0.84);
   pitWindows.emissiveIntensity = night ? 0.84 : sunset ? 0.34 : 0;
 }
 const direction = new T.Vector3();
+// Sample the two sides of one rear-facing panorama. Skip the second
+// scene traversal on mobile and reuse the shadow map from the main pass.
+const rear = new T.PerspectiveCamera(22, 6, .3, 360);
+const rearBuffer = new T.WebGLRenderTarget(576, 96);
+export const mirrorMap = rearBuffer.texture;
+let lastRear = -Infinity;
+export function updateMirrors(body: T.Object3D, t: number) {
+  if (weatherState.quality === "Mobile" || t - lastRear < 50) return;
+  lastRear = t;
+  rear.position.set(0, .94, .55).applyMatrix4(body.matrixWorld);
+  rear.lookAt(new T.Vector3(0, .55, -10).applyMatrix4(body.matrixWorld));
+  const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
+  const reflect = film.visible, visible = body.visible;
+  try {
+    film.visible = body.visible = renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(rearBuffer);
+    renderer.render(scene, rear);
+  } finally {
+    renderer.setRenderTarget(target);
+    renderer.shadowMap.autoUpdate = shadows;
+    body.visible = visible;
+    film.visible = reflect;
+  }
+}
 export function draw(time: number, speed = 0, split = false) {
   cam.getWorldDirection(direction);
   sundisc.position.copy(cam.position).addScaledVector(sunlight, 540);
