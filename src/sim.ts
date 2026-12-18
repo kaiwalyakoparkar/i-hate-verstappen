@@ -2,6 +2,8 @@ export const dt = 0.002,
   clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export const defaults = {
   steer: false,
+  // Turn-in speed multiplier for the virtual wheel (Settings → Steering).
+  steerRate: 1,
   braking: false,
   auto: true,
   abs: true,
@@ -132,7 +134,11 @@ export class Car {
       ),
       8,
     );
-    this.wheel = ramp(this.wheel, input.turn, input.turn === 0 ? 6 : 3.2);
+    this.wheel = ramp(
+      this.wheel,
+      input.turn,
+      input.turn === 0 ? 6 : 3.2 * (opt.steerRate ?? 1),
+    );
     let straight = Math.abs(k) < 0.001 && Math.abs(this.wheel) < 0.12;
     this.straight = straight;
     const front = (opt.frontWing ?? 5) - 5,

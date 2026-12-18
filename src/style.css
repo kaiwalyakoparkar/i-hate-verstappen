@@ -105,6 +105,13 @@ dialog button {
   width: 100%;
   margin-top: 5px;
 }
+/* Short screens scroll the settings list; keep Done in reach. */
+#done {
+  position: sticky;
+  bottom: 0;
+  /* Mask the dialog padding below it so scrolled rows do not peek out. */
+  box-shadow: 0 12px 0 12px #14161d;
+}
 #hud > * {
   position: absolute;
 }

@@ -86,3 +86,17 @@ test("outside tyres heat when turning and softer compounds wear faster", () => {
   }
   assert.ok(turn("Soft") > turn("Hard"));
 });
+test("steering response scales turn-in speed but not the centring return", () => {
+  const wheelAfter = (steerRate, turn, ticks, from = 0) => {
+    const car = new Car();
+    car.v = 30;
+    car.wheel = from;
+    for (let i = 0; i < ticks; i++)
+      car.step({ gas: 0, brake: 0, turn }, 0, 100, { ...defaults, steerRate });
+    return car.wheel;
+  };
+  const tick = Math.round(0.1 / dt);
+  assert.ok(wheelAfter(1.5, 1, tick) > wheelAfter(1, 1, tick));
+  assert.ok(wheelAfter(0.6, 1, tick) < wheelAfter(1, 1, tick));
+  assert.equal(wheelAfter(0.6, 0, tick, 1), wheelAfter(1.5, 0, tick, 1));
+});
