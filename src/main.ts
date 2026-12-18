@@ -146,7 +146,7 @@ ${Object.keys(labels)
 <label>Graphics<select id=quality><option>Mobile</option><option>High</option><option>Ultra</option></select></label>
 <p>W throttle · S brake · A/D steer · X reverse · Arrow keys also work · Space for boost · Q/E shift · C camera · R recover · Esc pause · T timing · F performance</p>
 <button id="done">Done</button></dialog>
-<section hidden id="hud"><div id="liveClock"></div><div id="timing"></div><div id="tower"></div><div id="lamps"></div><div id="launch"></div><div id="flag" role="status"></div><div id="tags"></div><div id="second"></div><div id="camName"></div><div id="tools"><button id="times">TIMING</button><button id="recover">RESET</button><button id="reverse">REV</button><button id="boost">ERS</button><button id="down">−</button><button id="up">+</button><button id="view">CAM</button><button id="pause">Ⅱ</button></div>
+<section hidden id="hud"><div id="liveClock"></div><div id="timing"></div><div id="tower"></div><div id="lamps"></div><div id="launch"></div><div id="flag" role="status"></div><div id="tags"></div><div id="second"></div><div id="camName"></div><div id="tools"><button id="times">TIMING</button><button id="recover">RESET</button><button id="reverse">REV</button><button id="boost">ERS</button><button id="down">−</button><button id="up">+</button><button id="view">CAM</button><button id="mute" aria-pressed="false">SOUND</button><button id="pause">Ⅱ</button></div>
 <canvas id="map" width="240" height="300"></canvas>
 <div id="notice"></div><div id="dash"></div><div id="pedals"></div><div id="touch"><div><button id="left">◀</button><button id="right">▶</button></div><div><button id="stop">BRK</button><button id="gas">GO</button></div></div>
 <div id="hint">W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE &nbsp; BOOST　 C &nbsp; CAMERA　 ESC &nbsp; PAUSE</div></section>
@@ -252,8 +252,10 @@ function refresh() {
   $("duo").hidden = !opt.split;
   $("hint").textContent = opt.split
     ? "MORRIS　WASD · R RESET　　 HALE　ARROWS · P RESET　　 ESC PAUSE"
-    : "W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE BOOST　 C CAMERA　 T TIMING　 ESC PAUSE";
+    : "W GAS　 S BRAKE　 A / D STEER　 X REVERSE　 R RESET　 SPACE BOOST　 C CAMERA　 T TIMING　 M MUTE　 ESC PAUSE";
   $("hud").classList.toggle("split", opt.split);
+  $("mute").textContent = opt.sound ? "SOUND" : "MUTED";
+  $("mute").setAttribute("aria-pressed", String(!opt.sound));
   // The best lap for this circuit shows in every mode; races add the grid.
   $("record").innerHTML =
     "<div><small>Personal best</small><b>" +
@@ -620,6 +622,14 @@ $("view").onclick = () => {
   );
   save("sanWeekend", opt);
 };
+$("mute").onclick = () => {
+  opt.sound = !opt.sound;
+  if (opt.sound && state === "drive") audio.start();
+  else audio.pause();
+  $("mute").textContent = opt.sound ? "SOUND" : "MUTED";
+  $("mute").setAttribute("aria-pressed", String(!opt.sound));
+  save("sanWeekend", opt);
+};
 $("recover").onclick = () => {
   p.recover();
   if (opt.online) safeUntil = net.serverNow() + 1200;
@@ -649,6 +659,7 @@ onkeydown = (e) => {
   keys.add(e.code);
   if (e.code === "KeyC") $("view").click();
   if (e.code === "KeyT") $("times").click();
+  if (e.code === "KeyM") $("mute").click();
   if (e.code === "KeyF") perf = !perf;
   if (opt.split && e.code === "KeyP") {
     second.recover();

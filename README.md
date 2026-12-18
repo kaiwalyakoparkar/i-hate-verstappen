@@ -50,6 +50,7 @@ If a connection drops, the game reconnects by itself and your seat is held for 4
 | Recover on track | R | RESET | — |
 | Cycle cameras | C | CAM | — |
 | Timing | T | TIMING | — |
+| Mute / unmute sound | M | SOUND | — |
 | Pause | Esc | Ⅱ | — |
 | Show frame rate | F | — | — |
 
