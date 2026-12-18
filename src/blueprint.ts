@@ -1,5 +1,6 @@
 import * as T from "three";
 import { AXLE } from "./car";
+import { playerNumber } from "./grid";
 
 // Orthographic depth raster of the actual render mesh. Discontinuities in
 // depth and surface slope give the ink lines, including suspension details.
@@ -127,7 +128,7 @@ export function blueprint(
   ctx.fillStyle = "#081b30";
   ctx.fillRect(630, 648, 340, 56);
   type(`WHEELBASE   ${(AXLE * 2000).toLocaleString("en")} mm`, 661, 686, "#ff9a4f", 24);
-  type("SAN GP   /   27    MORRIS", 54, 64, "#ff9130", 31);
+  type("SAN GP   /   " + playerNumber + "    MORRIS", 54, 64, "#ff9130", 31);
   type("CHASSIS     •     PLAN  /  PROFILE", 1068, 62);
   type("FRONT", 41, 378);
   type("REAR", 1468, 378);

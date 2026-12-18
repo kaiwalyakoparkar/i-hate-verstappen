@@ -5,7 +5,7 @@ import { benchmark, compounds } from "./sim";
 import { telemetry } from "./telemetry";
 import { lap, corners, STEP, type Lap } from "./lap";
 import { at, L } from "./track";
-import { playerEntry } from "./grid";
+import { playerEntry, playerNumber } from "./grid";
 import type { Group } from "three";
 
 const controls = [
@@ -119,7 +119,7 @@ export function mountGarage(opt: any, car: Group, refresh: () => void, venue: st
   const get = (id: string) => document.getElementById(id) as any;
   box.innerHTML = `
 <header class="gh">
-  <div class="gh-id"><span class="gh-num">27</span><div><h2>Garage</h2><p>${playerEntry.name} · ${playerEntry.team.name}</p></div></div>
+  <div class="gh-id"><span class="gh-num">${playerNumber}</span><div><h2>Garage</h2><p>${playerEntry.name} · ${playerEntry.team.name}</p></div></div>
   <div id="tabs" class="seg" role="group" aria-label="Garage view"><button id="buildTab">Car setup</button><button id="dataTab">Stint analysis</button></div>
   <p id="shopConditions"></p>
   <button id="leaveShop" class="gh-close" aria-label="Close garage">${icon("M6 6l12 12M18 6 6 18")}</button>
@@ -141,19 +141,19 @@ export function mountGarage(opt: any, car: Group, refresh: () => void, venue: st
     <div class="g-actions"><button id="revert">Revert</button><button id="applySetup">Apply setup ${icon("M5 12h14m-6-6 6 6-6 6")}</button></div>
   </section>
   <section class="gp g-car" aria-labelledby="carHead">
-    <h3 id="carHead" class="sr">Car 27</h3>
+    <h3 id="carHead" class="sr">Car ${playerNumber}</h3>
     <div class="g-bar">
       <div id="gView" class="seg" role="group" aria-label="Car view"><button aria-pressed="true">Livery</button><button aria-pressed="false">Blueprint</button></div>
       <div class="g-brake" id="gBrakeCall"></div>
       <div class="g-tools"><label class="g-spokes"><span>Spokes</span><select id="spokes"><option>8</option><option>12</option><option>20</option></select></label>
-      <a id="printCar" download="San-GP-27.png">${icon("M12 4v11m-5-5 5 5 5-5M5 20h14")}Save PNG</a></div>
+      <a id="printCar" download="San-GP-${playerNumber}.png">${icon("M12 4v11m-5-5 5 5 5-5M5 20h14")}Save PNG</a></div>
     </div>
     <div class="g-stage" id="gStage">
-      <div class="g-shot" id="gShot"><img id="gLivery" alt="Car 27 seen from above">${corner.map((_, i) => `<i class="g-glow" style="${Object.entries(tyreBox(i)).map(([k, v]) => `${k}:${v.toFixed(2)}%`).join(";")}"></i>`).join("")}
+      <div class="g-shot" id="gShot"><img id="gLivery" alt="Car ${playerNumber} seen from above">${corner.map((_, i) => `<i class="g-glow" style="${Object.entries(tyreBox(i)).map(([k, v]) => `${k}:${v.toFixed(2)}%`).join(";")}"></i>`).join("")}
         ${corner.map((_, i) => `<i class="g-lead ${i % 2 ? "r" : "l"}" style="top:${(tyreBox(i).top + tyreBox(i).height / 2).toFixed(2)}%"></i>`).join("")}
         ${corner.map((c, i) => `<section class="g-tyre" data-c="${c}" aria-label="${cornerName[i]} tyre"></section>`).join("")}
       </div>
-      <img id="plan" alt="Car 27 top and side blueprint" hidden>
+      <img id="plan" alt="Car ${playerNumber} top and side blueprint" hidden>
     </div>
     <div id="imageStatus" role="status"></div>
   </section>
@@ -203,7 +203,7 @@ export function mountGarage(opt: any, car: Group, refresh: () => void, venue: st
       const url = sheet.toDataURL("image/png");
       if (!url.startsWith("data:image/png;")) throw Error("Invalid PNG");
       img.src = link.href = url;
-      link.download = "San-GP-27-" + key + ".png";
+      link.download = "San-GP-" + playerNumber + "-" + key + ".png";
       status.textContent = "";
       cached = key;
     } catch (error) {

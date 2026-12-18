@@ -2,7 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { scene, mirrorMap } from "./world";
-import { botEntries, playerEntry } from "./grid.ts";
+import { botEntries, playerEntry, playerNumber } from "./grid.ts";
 
 type Point = [number, number, number];
 const pi = Math.PI,
@@ -64,11 +64,11 @@ for (const [i, { team }] of botEntries.entries()) {
 const counts = new Map<number, number>();
 function entryFor(color: number, simple: boolean) {
   const slots = entriesByColor.get(color);
-  if (!simple || !slots?.length) return { ...playerEntry, number: 27 };
+  if (!simple || !slots?.length) return { ...playerEntry, number: playerNumber };
   const seen = counts.get(color) ?? 0;
   counts.set(color, seen + 1);
   const i = slots[seen % slots.length];
-  return { ...botEntries[i], number: i + 1 };
+  return { ...botEntries[i], number: i + 1 < playerNumber ? i + 1 : i + 2 };
 }
 
 // Apply the same spanwise sweep and chordwise camber to the structural
@@ -138,7 +138,7 @@ function wingDecals(
     );
     c.fillStyle = "#f5f8f9";
     c.font = "italic 900 93px Arial";
-    c.fillText(String(number).padStart(2, "0"), 926, 118, 129);
+    c.fillText(String(number), 926, 118, 129);
     for (const [x, width] of [
       [-55, 72],
       [32, 24],
@@ -168,7 +168,7 @@ function wingDecals(
     c.strokeStyle = "#101116";
     c.fillStyle = "#ffffff";
     c.lineWidth = 17;
-    const text = String(number).padStart(2, "0");
+    const text = String(number);
     c.strokeText(text, 215, 240, 296);
     c.fillText(text, 215, 240, 296);
     c.textAlign = "left";
@@ -585,7 +585,7 @@ export function car(color = playerEntry.team.color, simple = false) {
       c.fillStyle = "#141821";
       c.textAlign = "center";
       c.font = "italic 1000 360px Arial";
-      c.fillText("27", 0, 1075, 264);
+      c.fillText(String(playerNumber), 0, 1075, 264);
       c.fillRect(-99, 1140, 198, 9);
       c.font = "900 68px Arial";
       c.fillText("SAN GP", 0, 1234, 225);
@@ -595,7 +595,7 @@ export function car(color = playerEntry.team.color, simple = false) {
       c.translate(0, 401);
       c.rotate(pi);
       c.font = "italic 1000 112px Arial";
-      c.fillText("P / 27", 0, 42, 220);
+      c.fillText("P / " + playerNumber, 0, 42, 220);
       c.restore();
       for (let j = 0; j < 3; j++) {
         c.beginPath();
@@ -698,7 +698,7 @@ export function car(color = playerEntry.team.color, simple = false) {
       c.rotate(-Math.PI/2);
       c.textAlign = "center";
       c.font = "italic 900 40px Arial";
-      c.fillText("SAN   /   27",0,13,152);
+      c.fillText("SAN   /   " + playerNumber,0,13,152);
     });
   }
   box(dark, [0, .51, .2], .52, .08, .74, .025);

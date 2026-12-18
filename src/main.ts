@@ -3,7 +3,7 @@ import { mountGarage } from "./garage";
 import { telemetry } from "./telemetry";
 import { armLights, lights } from "./start";
 import { mountPicker } from "./picker";
-import { botColors, botEntries, playerEntry, teams } from "./grid";
+import { botColors, botEntries, playerEntry, playerNumber, teams } from "./grid";
 import * as net from "./online";
 import { venue } from "./courses";
 import { Timing } from "./timing";
@@ -120,7 +120,7 @@ document.querySelector("main")!.innerHTML = `
 <header><strong>///</strong> RACE WEEKEND <small><b>${venue.code}</b>${venue.gp.toUpperCase()}</small></header>
 <article>
 <h1>SAN <em>GP</em></h1>
-<div class="tag"><b>27</b>Morris<i></i>${team}</div>
+<div class="tag"><b>${playerNumber}</b>Morris<i></i>${team}</div>
 <button id="venue"><b>${venue.name}</b><div>${venue.gp} · ${(L / 1000).toFixed(3)} km</div><small>Select circuit<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></small><svg id="outline" viewBox="0 0 96 66" aria-hidden="true"></svg></button>
 <div class="pair" id="formats" role="group" aria-label="Format"><button id="solo">Solo</button><button id="mode">AI race</button><button id="versus">2 players</button><button id="online">Online</button></div>
 <div id="conditions" role="group" aria-label="Conditions"><div id="sky" role="radiogroup" aria-label="Time of day"><small aria-hidden="true">Time</small>${sky}</div><div id="rain" role="radiogroup" aria-label="Track"><small aria-hidden="true">Track</small>${track}</div><div id="laps" role="radiogroup" aria-label="Race distance"><small aria-hidden="true">${chequer}Laps</small>${distance}</div></div>
@@ -972,7 +972,7 @@ function updateBroadcast() {
     if ($(id).textContent !== value) $(id).textContent = value;
   }
   set("sessionType", opt.online ? "Online race" : opt.race ? "Grand Prix" : "Time trial");
-  set("position", opt.race ? "P"+rank()+" / "+(bots.length+1) : "27  MORRIS");
+  set("position", opt.race ? "P"+rank()+" / "+(bots.length+1) : playerNumber + "  MORRIS");
   set("lapCount", "LAP "+(opt.race ? Math.min(lap,opt.laps)+" / "+opt.laps : lap));
   set("pbTime", best ? fmt(best.time) : "—");
   set("prevTime", lastLap || "—");

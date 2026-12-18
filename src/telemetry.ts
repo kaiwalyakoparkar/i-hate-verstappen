@@ -1,5 +1,6 @@
 import type { Car } from "./sim";
 import { courses } from "./courses.ts";
+import { playerNumber } from "./grid.ts";
 
 const storageKey = "san-gp.telemetry.v1";
 // Integer display units keep a full 20 Hz, ten-minute trace below 1 MB.
@@ -296,7 +297,7 @@ function card(container: HTMLElement, title: string) {
   const mono = "bold 24px Menlo, monospace";
   text("///", 54, 70, "italic 900 46px Arial", accent);
   text("SAN GP", 108, 70, "italic 900 44px Arial");
-  text("27    MORRIS", 1146, 67, mono, white, 390, true);
+  text(playerNumber + "    MORRIS", 1146, 67, mono, white, 390, true);
   text(venue.toUpperCase(), 54, 133, "900 32px Arial", accent, 500);
   text(
     meta.join("  /  ").toUpperCase(),
