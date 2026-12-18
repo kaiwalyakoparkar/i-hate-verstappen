@@ -2289,7 +2289,8 @@ footer {
 .broadcast #dash .engineLine {margin-top:.7em;color:#c1c7d2;font-size:.72em}
 .broadcast #pedals {width:calc(18.5 * var(--unit));right:2.1%;bottom:calc(4% - 3px);height:3px}
 .broadcast #map {bottom:3%;left:2%;width:min(15vw,19vh)}
-.broadcast #tools {top:auto;bottom:9%;right:50%;transform:translateX(50%);transition:opacity .2s}
-.broadcast.fast #tools:not(:hover):not(:focus-within) {opacity:0}
-.broadcast #tools button {font-size:11px;padding:8px 12px}
+.broadcast #tools {top:auto;bottom:9%;right:50%;transform:translateX(50%)}
+/* Tools fade at speed for a clean shot; sound stays reachable. */
+.broadcast.fast #tools:not(:hover):not(:focus-within) button:not(#mute) {opacity:0}
+.broadcast #tools button {font-size:11px;padding:8px 12px;transition:opacity .2s}
 .broadcast #hint {bottom:2%;max-width:48%;white-space:normal;text-align:center;padding:5px}
