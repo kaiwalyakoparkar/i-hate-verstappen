@@ -16,7 +16,7 @@ export const teams = {
   north: constructorTeam("Northstar", 0x72ddff),
 };
 export const playerEntry = { name: "Morris", team: teams.papaya };
-export const playerNumber = 4;
+export const playerNumber = 27;
 
 // The bot index is stable across the car renderer, lap timing and team scores.
 // The first bot starts directly ahead of the player, the final bot on pole.

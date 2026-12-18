@@ -2,7 +2,7 @@
 
 Open **San GP.html** directly in a browser with WebGL2. The standalone game includes the circuits, cars and sound engine. You can play offline.
 
-Choose **AI race** and **Drive** for a race with 19 opponents. You start 20th as Morris in the papaya #4. Wait for the 3–2–1 countdown and green GO signal, accelerate, and brake before the first bend. **Steering and braking are manual by default.** If you hold the throttle without steering, you will leave the circuit.
+Choose **AI race** and **Drive** for a race with 19 opponents. You start 20th as Morris in the papaya #27. Wait for the 3–2–1 countdown and green GO signal, accelerate, and brake before the first bend. **Steering and braking are manual by default.** If you hold the throttle without steering, you will leave the circuit.
 
 ## Choose a session
 
