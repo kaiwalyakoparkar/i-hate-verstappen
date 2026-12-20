@@ -69,6 +69,27 @@ function cornerBalance(
     (1 - 0.006 * lock * gas)
   );
 }
+// Handling that asks a little more of the driver (see Car.step):
+// - LOCK_FADE: the steering wheel gives a little less lock as speed rises
+//   (about 7% less at racing speed, almost unchanged at walking pace).
+// - FRONT_SCRUB: winding on lock scrubs the front tyres, costing a few % of
+//   cornering grip, so smooth partial lock grips better than full lock.
+// - SLIDE_GRIP: a car that is sideways loses cornering grip and slides wide,
+//   so a slide costs time instead of turning the car for free.
+// - Past the limit, braking with lock lightens the rear (TRAIL_LOOSE),
+//   throttle with lock at low and medium speed lets it step out (POWER_LOOSE;
+//   traction control catches some, TC_CATCH), kerbs unsettle it (KERB_LOOSE),
+//   and a slide scrubs speed (SLIDE_SCRUB).
+// The steering assist steers the line itself and never winds on the wheel,
+// so it keeps the original grip and lock.
+const LOCK_FADE = 0.08,
+  FRONT_SCRUB = 0.04,
+  SLIDE_GRIP = 1.2,
+  TRAIL_LOOSE = 0.4,
+  POWER_LOOSE = 2,
+  TC_CATCH = 0.4,
+  KERB_LOOSE = 0.8,
+  SLIDE_SCRUB = 1;
 export const wrapAngle = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 export class Car {
   brakeTemp = 220;
@@ -223,13 +244,14 @@ export class Car {
           (drive -
             stopping -
             drag -
+            SLIDE_SCRUB * Math.abs(this.side * Math.sin(this.drift)) -
             (off
               ? 0.55 + Math.min(gravel ? 13 : 6, v * (gravel ? 0.57 : 0.19))
               : rolling(psi, tyre) + (1 - this.gas) * 1.4 + (kerb ? 0.7 : 0))),
       0,
       this.reverse ? 11 : 99,
     );
-    let steer = this.wheel * Math.min(0.48, 78 / (v * v + 180));
+    let steer = this.wheel * Math.min(0.48, 78 / (v * v * (1 + LOCK_FADE) + 180));
     if (opt.steer && !this.reverse)
       steer +=
         3.4 * k - (this.yaw * 2 + d * 0.058) * Math.min(0.36, 5 / (v + 1));
@@ -241,12 +263,14 @@ export class Car {
       balance * this.brake * 2;
     const demand = (v * v * Math.tan(steer) * turnIn) / 3.4;
     const available =
+      (1 - FRONT_SCRUB * Math.abs(this.wheel)) *
       cornerBalance(front, rear, spring, lockSetting, this.gas) *
       Math.sqrt(Math.max(0.01, grip ** 2 - (drive - stopping) ** 2));
     const ratio = demand / available;
     const lateral =
       available *
-      Math.sin(1.45 * Math.atan(ratio * (0.76 + 0.53 * Math.abs(ratio))));
+      Math.sin(1.45 * Math.atan(ratio * (0.76 + 0.53 * Math.abs(ratio)))) *
+      (1 - Math.min(0.5, SLIDE_GRIP * Math.abs(this.drift)));
     this.slip = Math.max(Math.abs(ratio), wheelspin * 2);
     // Locked fronts have little steering authority. Rear slip rotates the
     // chassis independently from the direction of travel.
@@ -259,7 +283,10 @@ export class Car {
       (!opt.tc ? 0.35 : 0) +
       Math.max(0, front - rear) * 0.075 +
       Math.max(0, -balance) * this.brake * 10 +
-      Math.max(0, lockSetting) * wheelspin * 0.13;
+      Math.max(0, lockSetting) * wheelspin * 0.13 +
+      this.brake * TRAIL_LOOSE +
+      this.gas * clamp(1.5 - v / 36, 0, 1) * POWER_LOOSE * (opt.tc ? TC_CATCH : 1) +
+      (kerb ? KERB_LOOSE : 0);
     const rotation = this.wheel * lost * loose * clamp(v / 16, 0, 1);
     this.spin += dt * (rotation * 6 - this.spin * (off ? 2.7 : 4));
     this.drift = wrapAngle(

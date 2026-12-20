@@ -100,3 +100,52 @@ test("steering response scales turn-in speed but not the centring return", () =>
   assert.ok(wheelAfter(0.6, 1, tick) < wheelAfter(1, 1, tick));
   assert.equal(wheelAfter(0.6, 0, tick, 1), wheelAfter(1.5, 0, tick, 1));
 });
+test("past the limit, throttle or brakes with lock step the rear out a little", () => {
+  const drift = (input, v, opt = {}) => {
+    const car = new Car();
+    car.v = v;
+    let peak = 0;
+    for (let i = 0; i < 1 / dt; i++) {
+      car.d = 0;
+      car.step(input, 0, 100, { ...defaults, ...opt });
+      peak = Math.max(peak, Math.abs(car.drift));
+    }
+    return peak;
+  };
+  const exit = { gas: 1, brake: 0, turn: 1 };
+  // Coasting at full lock stays planted; power and trail-braking slides stay
+  // a few degrees, stronger without traction control, never a spin.
+  assert.ok(drift({ gas: 0, brake: 0, turn: 1 }, 30) < 0.01);
+  assert.ok(drift(exit, 18) > 0.03 && drift(exit, 18) < 0.12);
+  assert.ok(drift(exit, 18, { tc: false }) > drift(exit, 18));
+  const snap = drift({ gas: 0, brake: 1, turn: 1 }, 36);
+  assert.ok(snap > 0.08 && snap < 0.3);
+});
+test("full lock turns a little wider at speed and a slide costs cornering grip", () => {
+  // Steady radius on full lock at a held speed (original car: 100 m at 180 km/h, 8.0 m at 29 km/h).
+  const radius = (v) => {
+    const car = new Car();
+    let turned = 0;
+    for (let i = 0; i < 1 / dt; i++) {
+      car.v = v;
+      car.d = 0;
+      const yaw = car.yaw;
+      car.step({ gas: 0, brake: 0, turn: 1 }, 0, 100, defaults);
+      if (i >= 0.5 / dt) turned += car.yaw - yaw;
+    }
+    return v / (turned / 0.5);
+  };
+  assert.ok(radius(50) > 104);
+  assert.ok(radius(8) < 8.5);
+  const side = (drift) => {
+    const car = new Car();
+    car.v = 30;
+    for (let i = 0; i < 0.3 / dt; i++) {
+      car.drift = drift;
+      car.d = 0;
+      car.step({ gas: 0, brake: 0, turn: 1 }, 0, 100, defaults);
+    }
+    return car.side;
+  };
+  assert.ok(side(0.2) < side(0) * 0.85);
+});
