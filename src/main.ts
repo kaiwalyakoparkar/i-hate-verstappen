@@ -1221,7 +1221,9 @@ function render(t: number, deltaTime: number) {
     $("notice").textContent =
       elapsed < 0
         ? ""
-        : offset > 16
+        : verdict(0)
+          ? "TRACK LIMITS\n" + verdict(0).replace("TRACK LIMITS · ", "")
+          : offset > 16
           ? "GRAVEL"
           : offset > 9.4
             ? "OFF TRACK"
