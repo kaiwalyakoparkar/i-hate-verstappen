@@ -108,7 +108,7 @@ async function drive(browser, mobile) {
         await press("#recover");
         await page.locator("#timing").filter({ hasText: alert }).waitFor();
       }
-      await check("#timing", /PEN \+3s/);
+      await page.locator("#timing").filter({ hasText: "PEN +3s" }).waitFor();
     } else {
       await page.keyboard.down("w");
       await moving();

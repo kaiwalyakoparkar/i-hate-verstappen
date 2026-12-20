@@ -948,6 +948,18 @@ function delta() {
     elapsed - lapStart + (board.me.pens[lap - 1] || 0) - a / 25 - (best.pen || 0);
   return "<br>Δ " + (gap >= 0 ? "+" : "") + gap.toFixed(2) + " s";
 }
+// Keep the tower below the timing panel and, on the broadcast HUD, below the
+// alert, however many lines they wrap to.
+const alertSize = new ResizeObserver(([e]) =>
+  $("hud").style.setProperty("--alert", (e.target as HTMLElement).offsetHeight + "px"),
+);
+new ResizeObserver(() =>
+  $("hud").style.setProperty("--timing", $("timing").offsetHeight + "px"),
+).observe($("timing"));
+// Track-limits flag: the latest verdict, else the penalty that counts, which is
+// the race total or, in a time trial, this lap's.
+const flag = () =>
+  verdict(0) || penTag(opt.race ? board.me.penalty : board.me.pens[lap - 1] || 0);
 // Keep the instruments mounted so live telemetry only updates changed values.
 function updateBroadcast() {
   if (!$("sessionType")) {
@@ -958,9 +970,8 @@ function updateBroadcast() {
       <div class="stat">Previous<b id="prevTime"></b></div>
       <div id="raceAlert"></div>`;
     // Drop the tower below the alert, however many lines it wraps to.
-    new ResizeObserver(() =>
-      $("hud").style.setProperty("--alert", $("raceAlert").offsetHeight + "px"),
-    ).observe($("raceAlert"));
+    alertSize.disconnect();
+    alertSize.observe($("raceAlert"));
     $("liveClock").innerHTML = `
       <div id="bands"><div>S1</div><div>S2</div><div>S3</div></div>
       <div class="clockFace"><div id="trackName"></div><b id="lapClock"></b></div>
@@ -984,9 +995,9 @@ function updateBroadcast() {
   set("sessionType", opt.online ? "Online race" : opt.race ? "Grand Prix" : "Time trial");
   set("position", opt.race ? "P"+rank()+" / "+(bots.length+1) : playerNumber + "  MORRIS");
   set("lapCount", "LAP "+(opt.race ? Math.min(lap,opt.laps)+" / "+opt.laps : lap));
-  set("pbTime", best ? fmt(best.time) : "—");
+  set("pbTime", best ? fmt(best.time) + plus(best.pen) : "—");
   set("prevTime", lastLap || "—");
-  set("raceAlert", [verdict(0) || penTag(board.me.penalty), p.damage && "WING DAMAGE", perf && fps+" FPS"].filter(Boolean).join(" · "));
+  set("raceAlert", [flag(), p.damage && "WING DAMAGE", perf && fps+" FPS"].filter(Boolean).join(" · "));
   set("trackName", venue.name);
   set("lapClock", fmt(Math.max(0,elapsed-lapStart)));
   set("lapMetres", "Lap distance");
@@ -1226,8 +1237,7 @@ function render(t: number, deltaTime: number) {
     $("hud").classList.toggle("broadcast", broadcast);
     if (broadcast) updateBroadcast();
     else {
-      // One line for track limits: the latest verdict, then the penalty total.
-      const flags = verdict(0) || penTag(board.me.penalty);
+      const flags = flag();
       $("timing").innerHTML =
         (opt.race ? "P" + rank() + " / " + (bots.length + 1) + "　" : "") +
         "LAP " +
@@ -1236,7 +1246,7 @@ function render(t: number, deltaTime: number) {
         "<br><b>" +
         fmt(Math.max(0, elapsed - lapStart)) +
         "</b><br>" +
-        (lastLap ? "LAST " + lastLap : best ? "BEST " + fmt(best.time) : "") +
+        (lastLap ? "LAST " + lastLap : best ? "BEST " + fmt(best.time) + plus(best.pen) : "") +
         delta() +
         (flags && "<br>" + flags) +
         (p.damage ? "<br>WING DAMAGE" : "") +

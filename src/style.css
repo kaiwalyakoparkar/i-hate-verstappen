@@ -308,7 +308,7 @@ i {
 }
 #tower {
   left: 3%;
-  top: calc(4% + 130px);
+  top: calc(4% + max(130px, var(--timing, 0px) + 6px));
   width: 193px;
   background: #090d16e6;
   font: 600 13px/1.5 monospace;
@@ -407,7 +407,7 @@ th {
 }
 @media (max-height: 550px) {
   #tower {
-    top: 28%;
+    top: max(28%, calc(4% + var(--timing, 0px) + 6px));
     transform: scale(0.65);
   }
   #map {
@@ -429,7 +429,7 @@ th {
 }
 @media (max-height: 420px) {
   #tower {
-    top: 32%;
+    top: max(32%, calc(4% + var(--timing, 0px) + 6px));
     transform: scale(0.6);
   }
 }
@@ -2226,6 +2226,7 @@ footer {
 .broadcast :is(#timing,#liveClock) {top:2.8%;width:17em}
 .broadcast #timing {left:2.1%}
 .broadcast #timing b,.broadcast #liveClock b {font-size:1.04em}
+.broadcast #timing .stat b {text-transform:none}
 .broadcast :is(.sessionHead,.lineup,.stat,.clockFace) {
   display:flex;align-items:center;justify-content:space-between;
 }
@@ -2243,7 +2244,7 @@ footer {
 .broadcast .lineup {border-left:.27em solid var(--trim);padding:.47em .8em}
 .broadcast .stat {border-top:1px solid #ffffff38;color:#ced2dc;padding:.52em .84em;font-size:.88em}
 .broadcast .stat b {color:white}
-.broadcast #raceAlert:not(:empty) {padding:.42em .75em;color:#ffca75;background:#211a18}
+.broadcast #raceAlert:not(:empty) {padding:.42em .75em;color:#ffca75;background:#211a18;text-transform:none}
 .broadcast #tower {top:calc(2.8% + 10.15em + var(--alert,0px));left:2.1%;width:17em;transform:none}
 .broadcast #tower .sectors {display:none}
 .broadcast #tower .entry {font-size:.87em;padding:.42em .72em;text-transform:none}
