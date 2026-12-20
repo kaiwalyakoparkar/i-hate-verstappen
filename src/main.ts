@@ -301,7 +301,8 @@ function limits(k: number, d: number) {
   if (Math.abs(d) > 9.4) offTrack(k);
   else if (Math.abs(d) < 9) armed[k] = true;
 }
-const verdict = (k: number) => (elapsed < alertUntil[k] ? alerts[k] : "");
+// The verdict stays up while the car is still off, and for 3 s after.
+const verdict = (k: number) => (elapsed < alertUntil[k] || !armed[k] ? alerts[k] : "");
 mountPicker((id) => read(id + (opt.wet ? "rainLap2" : "dryLap2"), null)?.time);
 $("times").onclick = () => {
   pause();
@@ -1218,16 +1219,19 @@ function render(t: number, deltaTime: number) {
     }
 
     lights(elapsed, opt.sound);
+    // The excursion's verdict (warning or penalty) rides under the off-track call.
+    const call = verdict(0).replace("TRACK LIMITS · ", ""),
+      under = call && "\n" + call;
     $("notice").textContent =
       elapsed < 0
         ? ""
-        : verdict(0)
-          ? "TRACK LIMITS\n" + verdict(0).replace("TRACK LIMITS · ", "")
-          : offset > 16
-          ? "GRAVEL"
+        : offset > 16
+          ? "GRAVEL" + under
           : offset > 9.4
-            ? "OFF TRACK"
-            : Math.cos(p.yaw) < -0.3
+            ? "OFF TRACK" + under
+            : call
+              ? "TRACK LIMITS" + under
+              : Math.cos(p.yaw) < -0.3
               ? "WRONG WAY"
               : p.impact > 0.2
                 ? "CONTACT"

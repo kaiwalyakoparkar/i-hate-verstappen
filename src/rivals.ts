@@ -30,6 +30,8 @@ export const styles = {
   wild: { corner: 0.99, late: 6, attack: 0.9, defend: 0.8, moves: [1, 1.8, 1.3, 1], guards: [0.7, 0.5, 1.8], slip: 0.03, wander: 1 },
 };
 type Style = (typeof styles)[keyof typeof styles];
+// Lateral response: metres per second of sideways speed per metre off the aim.
+const STEER_GAIN = 1.6;
 type Brain = {
   name: string;
   style: Style;
@@ -257,11 +259,14 @@ export function drive(f: Field, i: number, b: Bot, me: Body, field: Body[], pace
   let target = ref * (0.72 + 0.011 * i) * pace * m.phase * boost * (ref < f.top * 0.75 ? st.corner : 1);
   // Don't drive into the car ahead while still in its wheel tracks.
   if (foe && gap < 7 && Math.abs(foe.d - b.d) < 2.2) target = Math.min(target, foe.v * 0.98);
-  const rate = 3 + b.v * 0.08,
-    want = clamp((dest - b.d) / dt, -rate, rate);
-  b.lateralSpeed = want + (b.lateralSpeed - want) * 0.97;
+  // Steer in proportion to the error, so a car eases onto its line instead of
+  // chattering across it, and can't slide sideways from a standstill.
+  const rate = Math.min(3 + b.v * 0.08, b.v * 0.3),
+    want = clamp((dest - b.d) * STEER_GAIN, -rate, rate);
+  b.lateralSpeed = want + (b.lateralSpeed - want) * 0.99;
   b.d = clamp(b.d + dt * b.lateralSpeed, -21.84, 21.84);
-  b.yaw = Math.atan2(b.lateralSpeed, Math.max(b.v, 10));
+  const yaw = Math.atan2(b.lateralSpeed, Math.max(b.v, 20));
+  b.yaw = (b.yaw ?? 0) + (yaw - (b.yaw ?? 0)) * Math.min(1, dt * 10);
   b.braking = target < b.v - 1;
   b.v += clamp(target - b.v, -dt * 25, dt * (8 + i * 0.21));
   b.s += dt * b.v;
