@@ -69,6 +69,13 @@ function cornerBalance(
     (1 - 0.006 * lock * gas)
   );
 }
+// Extra rear looseness once the tyres pass their limit (see Car.step), and
+// the share of cornering force that scrubs speed while the car is sideways.
+const TRAIL_LOOSE = 0.4,
+  POWER_LOOSE = 2,
+  TC_CATCH = 0.4,
+  KERB_LOOSE = 0.8,
+  SLIDE_SCRUB = 1;
 export const wrapAngle = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 export class Car {
   brakeTemp = 220;
@@ -223,6 +230,7 @@ export class Car {
           (drive -
             stopping -
             drag -
+            SLIDE_SCRUB * Math.abs(this.side * Math.sin(this.drift)) -
             (off
               ? 0.55 + Math.min(gravel ? 13 : 6, v * (gravel ? 0.57 : 0.19))
               : rolling(psi, tyre) + (1 - this.gas) * 1.4 + (kerb ? 0.7 : 0))),
@@ -252,6 +260,8 @@ export class Car {
     // chassis independently from the direction of travel.
     const lock = !opt.abs && this.brake > 0.9;
     const lost = clamp((Math.abs(ratio) - 0.92) * 0.7, 0, 1);
+    // Past the limit, braking with lock lightens the rear, throttle with lock
+    // at low/medium speed lets it step out (TC catches some) and kerbs unsettle it.
     const loose =
       wheelspin * 1.8 +
       (off ? 0.95 : 0) +
@@ -259,7 +269,10 @@ export class Car {
       (!opt.tc ? 0.35 : 0) +
       Math.max(0, front - rear) * 0.075 +
       Math.max(0, -balance) * this.brake * 10 +
-      Math.max(0, lockSetting) * wheelspin * 0.13;
+      Math.max(0, lockSetting) * wheelspin * 0.13 +
+      this.brake * TRAIL_LOOSE +
+      this.gas * clamp(1.5 - v / 36, 0, 1) * POWER_LOOSE * (opt.tc ? TC_CATCH : 1) +
+      (kerb ? KERB_LOOSE : 0);
     const rotation = this.wheel * lost * loose * clamp(v / 16, 0, 1);
     this.spin += dt * (rotation * 6 - this.spin * (off ? 2.7 : 4));
     this.drift = wrapAngle(
