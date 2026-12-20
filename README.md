@@ -17,7 +17,7 @@ Select **Select circuit** on the menu, browse with the arrow keys or buttons and
 
 Choose **Solo**, **AI race** or **2 players**. Race distance cycles through 1, 3 and 5 laps. Set AI pace in Setup. Cycle through Day, Sunset and Night independently of the Dry or Rain setting. Changing weather also selects the matching tyres. Use **Setup** after picking the weather to override that choice, adjust rear wing, toggle assists or choose graphics quality. ABS, traction control and automatic gears start enabled.
 
-In **Solo**, set a clean lap to record a ghost. The game saves your fastest valid lap separately for each circuit and weather condition when browser storage is available. A negative delta means you're ahead of that ghost. Driving beyond the outer kerb or resetting invalidates the lap. The car can travel through grass and gravel, spin and hit barriers. Slow down before rejoining.
+In **Solo**, set a lap to record a ghost. The game saves your fastest lap separately for each circuit and weather condition when browser storage is available. A negative delta means you're ahead of that ghost. Driving beyond the outer kerb or resetting counts as a track-limits excursion: the first two in a session are warnings, and each one after that adds 3 seconds to the lap (in a race, to your race time, which decides the classification). The car can travel through grass and gravel, spin and hit barriers. Slow down before rejoining.
 
 Open **Timing** to pause and review sector splits. During a race, the chart shows position and gap history, the 20-car classification and gaps to you. Early gaps display in metres until both drivers cross a shared timing point. Close the chart and select **Resume** to drive again.
 
