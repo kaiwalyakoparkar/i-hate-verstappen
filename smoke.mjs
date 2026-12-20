@@ -12,7 +12,7 @@ async function drive(browser, mobile) {
   });
   // The race countdown is tied to simulation time. Software WebGL can run
   // substantially slower than real time on a shared CI worker.
-  page.setDefaultTimeout(120_000);
+  page.setDefaultTimeout(300_000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (msg) => {
