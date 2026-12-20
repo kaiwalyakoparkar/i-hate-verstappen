@@ -120,6 +120,9 @@ test("past the limit, throttle or brakes with lock step the rear out a little", 
   assert.ok(drift(exit, 18, { tc: false }) > drift(exit, 18));
   const snap = drift({ gas: 0, brake: 1, turn: 1 }, 36);
   assert.ok(snap > 0.08 && snap < 0.3);
+  // Responsive handling drops these terms for the classic, quicker car.
+  assert.ok(drift(exit, 18, { handling: 0 }) < drift(exit, 18) / 3);
+  assert.ok(drift({ gas: 0, brake: 1, turn: 1 }, 36, { handling: 0 }) < snap / 3);
 });
 test("full lock turns a little wider at speed and a slide costs cornering grip", () => {
   // Steady radius on full lock at a held speed (original car: 100 m at 180 km/h, 8.0 m at 29 km/h).

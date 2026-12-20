@@ -142,6 +142,7 @@ ${Object.keys(labels)
   )
   .join("")}
 <label>Steering<select id="steerRate"><option value="0.6">Gentle</option><option value="0.8">Smooth</option><option value="1">Standard</option><option value="1.25">Quick</option><option value="1.5">Sharp</option></select></label>
+<label>Handling<select id="handling"><option value="1">Demanding</option><option value="0">Responsive</option></select></label>
 <label>AI pace<select id="pace"><option value="0.83">Club</option><option value="1">Sport</option><option value="1.09">Pro</option></select></label>
 <label>Exhaust<select id="exhaust"><option value="0">Engine only</option><option value="1">Deep growl</option><option value="2">High revs</option><option value="3">Rough overrun</option><option value="4">Tunnel echo</option></select></label>
 <label>Camera<select id="camera"><option value="0">Close chase</option><option value="4">Far chase</option><option value="5">Rear wing</option><option value="1">T-cam</option><option value="2">Cockpit</option><option value="3">Nose</option></select></label>
@@ -351,7 +352,7 @@ pick("rain", (v) => {
 });
 pick("laps", (v) => (opt.laps = +v));
 $("settings").onclick = () => {
-  for (let k of [...Object.keys(labels), "quality", "pace", "camera", "exhaust", "steerRate"])
+  for (let k of [...Object.keys(labels), "quality", "pace", "camera", "exhaust", "steerRate", "handling"])
     $(k)[labels[k] ? "checked" : "value"] = opt[k];
   $("panel").showModal();
 };
@@ -359,6 +360,7 @@ $("done").onclick = () => {
   for (let k in labels) opt[k] = $(k).checked;
   opt.pace = +$("pace").value;
   opt.steerRate = +$("steerRate").value;
+  opt.handling = +$("handling").value;
   opt.camera = +$("camera").value;
   opt.exhaust = +$("exhaust").value;
   opt.quality = $("quality").value;

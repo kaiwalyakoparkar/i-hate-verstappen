@@ -4,6 +4,8 @@ export const defaults = {
   steer: false,
   // Turn-in speed multiplier for the virtual wheel (Settings → Steering).
   steerRate: 1,
+  // Settings → Handling: 1 Demanding (the terms below), 0 Responsive (classic).
+  handling: 1,
   braking: false,
   auto: true,
   abs: true,
@@ -134,6 +136,7 @@ export class Car {
   straight = false;
   step(input: any, k: number, target: number, opt: any, draft = 0) {
     const { v, d } = this,
+      hard = opt.handling ?? 1,
       wet = opt.wet,
       offset = Math.abs(d),
       kerb = offset > 8 && offset <= 9.4,
@@ -244,14 +247,14 @@ export class Car {
           (drive -
             stopping -
             drag -
-            SLIDE_SCRUB * Math.abs(this.side * Math.sin(this.drift)) -
+            hard * SLIDE_SCRUB * Math.abs(this.side * Math.sin(this.drift)) -
             (off
               ? 0.55 + Math.min(gravel ? 13 : 6, v * (gravel ? 0.57 : 0.19))
               : rolling(psi, tyre) + (1 - this.gas) * 1.4 + (kerb ? 0.7 : 0))),
       0,
       this.reverse ? 11 : 99,
     );
-    let steer = this.wheel * Math.min(0.48, 78 / (v * v * (1 + LOCK_FADE) + 180));
+    let steer = this.wheel * Math.min(0.48, 78 / (v * v * (1 + hard * LOCK_FADE) + 180));
     if (opt.steer && !this.reverse)
       steer +=
         3.4 * k - (this.yaw * 2 + d * 0.058) * Math.min(0.36, 5 / (v + 1));
@@ -263,14 +266,14 @@ export class Car {
       balance * this.brake * 2;
     const demand = (v * v * Math.tan(steer) * turnIn) / 3.4;
     const available =
-      (1 - FRONT_SCRUB * Math.abs(this.wheel)) *
+      (1 - hard * FRONT_SCRUB * Math.abs(this.wheel)) *
       cornerBalance(front, rear, spring, lockSetting, this.gas) *
       Math.sqrt(Math.max(0.01, grip ** 2 - (drive - stopping) ** 2));
     const ratio = demand / available;
     const lateral =
       available *
       Math.sin(1.45 * Math.atan(ratio * (0.76 + 0.53 * Math.abs(ratio)))) *
-      (1 - Math.min(0.5, SLIDE_GRIP * Math.abs(this.drift)));
+      (1 - Math.min(0.5, hard * SLIDE_GRIP * Math.abs(this.drift)));
     this.slip = Math.max(Math.abs(ratio), wheelspin * 2);
     // Locked fronts have little steering authority. Rear slip rotates the
     // chassis independently from the direction of travel.
@@ -284,9 +287,10 @@ export class Car {
       Math.max(0, front - rear) * 0.075 +
       Math.max(0, -balance) * this.brake * 10 +
       Math.max(0, lockSetting) * wheelspin * 0.13 +
-      this.brake * TRAIL_LOOSE +
-      this.gas * clamp(1.5 - v / 36, 0, 1) * POWER_LOOSE * (opt.tc ? TC_CATCH : 1) +
-      (kerb ? KERB_LOOSE : 0);
+      hard *
+        (this.brake * TRAIL_LOOSE +
+          this.gas * clamp(1.5 - v / 36, 0, 1) * POWER_LOOSE * (opt.tc ? TC_CATCH : 1) +
+          (kerb ? KERB_LOOSE : 0));
     const rotation = this.wheel * lost * loose * clamp(v / 16, 0, 1);
     this.spin += dt * (rotation * 6 - this.spin * (off ? 2.7 : 4));
     this.drift = wrapAngle(
