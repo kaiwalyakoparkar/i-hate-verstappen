@@ -103,11 +103,12 @@ async function drive(browser, mobile) {
       });
       await client.detach();
       await page.setViewportSize({ width: 844, height: 390 });
-      await press("#recover");
-      await page
-        .locator("#timing")
-        .filter({ hasText: "LAP INVALID" })
-        .waitFor();
+      // Each reset is an excursion: two warnings, then a time penalty.
+      for (const alert of ["WARNING 1/2", "WARNING 2/2", "+3s PENALTY"]) {
+        await press("#recover");
+        await page.locator("#timing").filter({ hasText: alert }).waitFor();
+      }
+      await check("#timing", /PEN \+3s/);
     } else {
       await page.keyboard.down("w");
       await moving();
@@ -127,7 +128,8 @@ async function drive(browser, mobile) {
     await check("#sheet", /Your splits/i);
     if (mobile) {
       await check("#sheet", /Classification/i);
-      await check("#sheet", /Invalid/i);
+      await check("#sheet", /Morris · PEN \+3s/);
+      await check("#sheet", /\(\+3s\)/);
       assert.equal(
         await page.locator("#sheet table").nth(1).locator("tr:has(td)").count(),
         20,

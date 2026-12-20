@@ -6,7 +6,7 @@ import { mountPicker } from "./picker";
 import { botColors, botEntries, playerEntry, playerNumber, teams } from "./grid";
 import * as net from "./online";
 import { venue } from "./courses";
-import { Timing } from "./timing";
+import { Timing, penTag, plus } from "./timing";
 import { rivals, drive, seeded, type Field } from "./rivals";
 import { trails, clearTrails } from "./trails";
 import { RaceAudio } from "./audio";
@@ -191,8 +191,7 @@ const mateIndex = botEntries.findIndex((b) => b.name === "Hale"),
   mate = bots[mateIndex];
 const teamCars = new Map<string, any>(),
   ownCars = new Map<string, any>();
-let second = new Car(),
-  secondValid = true;
+let second = new Car();
 const tags: HTMLElement[] = [];
 let state = "menu",
   p = new Car(),
@@ -202,7 +201,6 @@ let state = "menu",
   lap = 1,
   frames: number[][] = [],
   best: any = null,
-  valid = true,
   lastLap = "",
   fps = 0,
   perf = false,
@@ -287,6 +285,23 @@ function refresh() {
 }
 let board = new Timing(),
   nextSample = 0;
+// Track limits for each human car (0 Morris, 1 Hale): count an excursion once,
+// re-arm only when the car is back inside, and show the verdict for 3 s.
+let armed = [true, true],
+  alerts = ["", ""],
+  alertUntil = [0, 0];
+const driverOf = (k: number) => (k ? board.all[mateIndex + 1] : board.me);
+function offTrack(k: number) {
+  if (!armed[k]) return;
+  armed[k] = false;
+  alerts[k] = board.limits(driverOf(k));
+  alertUntil[k] = elapsed + 3;
+}
+function limits(k: number, d: number) {
+  if (Math.abs(d) > 9.4) offTrack(k);
+  else if (Math.abs(d) < 9) armed[k] = true;
+}
+const verdict = (k: number) => (elapsed < alertUntil[k] ? alerts[k] : "");
 mountPicker((id) => read(id + (opt.wet ? "rainLap2" : "dryLap2"), null)?.time);
 $("times").onclick = () => {
   pause();
@@ -411,7 +426,8 @@ function start() {
   $("flag").classList.remove("show");
   armLights(opt.sound);
   second = new Car();
-  secondValid = true;
+  armed = [true, true];
+  alerts = ["", ""];
   nextSample = 0;
   $("tower").innerHTML = "";
   clearTrails();
@@ -440,14 +456,13 @@ function start() {
     second.d = mate.d = -2.6;
     second.s = mate.s = 0;
   }
-  board.sample(0, 0, opt.race ? bots : [], true);
+  board.sample(0, 0, opt.race ? bots : []);
   $("tower").innerHTML = board.tower();
   state = "drive";
   elapsed = view ? (net.serverNow() - view.go) / 1000 : -3;
   lapStart = 0;
   lap = 1;
   frames = [];
-  valid = true;
   lastLap = "";
   keys.clear();
 }
@@ -546,15 +561,17 @@ function pause(end = false) {
   if (state !== "drive") return;
   state = "pause";
   if (elapsed > 0 && elapsed > board.me.t)
-    board.sample(elapsed, p.s, opt.race ? bots : [], valid);
+    board.sample(elapsed, p.s, opt.race ? bots : []);
   audio.pause();
   keys.clear();
   $("break").classList.remove("win");
   if (end && opt.online) {
     done = true;
-    finishAt = elapsed;
-    net.finish(elapsed);
+    finishAt = elapsed + board.me.penalty;
+    net.finish(finishAt);
   }
+  const duel =
+    board.rows.indexOf(driverOf(1)) < board.rows.indexOf(board.me) ? "Hale" : "Morris";
   $("restart").hidden = opt.online;
   $("home").textContent = opt.online ? "Lobby" : "Menu";
   $("podium").innerHTML = opt.online
@@ -563,7 +580,7 @@ function pause(end = false) {
       : ""
     : end
     ? (opt.split
-        ? "<h3>" + (second.s > p.s ? "Hale" : "Morris") + " wins the duel</h3>"
+        ? "<h3>" + duel + " wins the duel</h3>"
         : "") +
       board.rows
         .slice(0, 3)
@@ -584,7 +601,9 @@ function pause(end = false) {
   $("result").textContent = end
     ? opt.online
       ? standing()
-      : (opt.split ? (second.s>p.s?"Hale wins · ":"Morris wins · ") : "P" + rank() + " / 20 · ") + fmt(elapsed)
+      : opt.split
+        ? duel + " wins · " + fmt(elapsed)
+        : "P" + (board.rows.indexOf(board.me) + 1) + " / 20 · " + fmt(elapsed + board.me.penalty) + plus(board.me.penalty)
     : "Paused";
   telemetry.save(end ? $("result").textContent : undefined);
   $("raceCard").innerHTML = "";
@@ -639,7 +658,7 @@ $("mute").onclick = () => {
 $("recover").onclick = () => {
   p.recover();
   if (opt.online) safeUntil = net.serverNow() + 1200;
-  valid = false;
+  if (elapsed > 0) offTrack(0);
 };
 onblur = () => {
   keys.clear();
@@ -669,7 +688,7 @@ onkeydown = (e) => {
   if (e.code === "KeyF") perf = !perf;
   if (opt.split && e.code === "KeyP") {
     second.recover();
-    secondValid = false;
+    if (elapsed > 0) offTrack(1);
   }
   if (e.code === "KeyR") $("recover").click();
   if (!opt.auto)
@@ -758,7 +777,6 @@ function tick(u: any) {
       speeds[mod(i + 10)],
       { ...opt, auto: true },
     );
-    secondValid = Math.abs(second.d) <= 9.4;
     mate.s = second.s;
     mate.d = second.d;
     mate.v = second.v;
@@ -803,7 +821,7 @@ function tick(u: any) {
       mate.s = second.s;
       mate.d = second.d;
       mate.v = second.v;
-      secondValid = Math.abs(second.d) <= 9.4;
+      limits(1, second.d);
     }
     for (const b of bots)
       if (b.s >= finish && (!opt.split || b !== mate)) {
@@ -812,7 +830,7 @@ function tick(u: any) {
       }
   }
 
-  if (Math.abs(p.d) > 9.4) valid = false;
+  limits(0, p.d);
   if (!opt.race && frames.length <= (elapsed - lapStart) * 25)
     frames.push([p.s - (lap - 1) * L, p.d, p.yaw + p.drift]);
   if (
@@ -820,7 +838,7 @@ function tick(u: any) {
     p.s >= L * lap ||
     (opt.split && second.s >= opt.laps * L)
   ) {
-    board.sample(elapsed, p.s, opt.race ? bots : [], valid);
+    board.sample(elapsed, p.s, opt.race ? bots : []);
     telemetry.sample(elapsed, p);
     nextSample = elapsed + 0.05;
     $("tower").innerHTML = board.tower();
@@ -830,16 +848,17 @@ function tick(u: any) {
     return;
   }
   if (p.s >= L * lap) {
-    let time = elapsed - lapStart;
-    if (!opt.race && valid && (!best || time < best.time)) {
-      best = { time, frames };
+    // Penalty seconds earned on this lap count towards its time and the best lap.
+    const pen = board.me.pens[lap - 1] || 0,
+      time = elapsed - lapStart + pen;
+    if (!opt.race && (!best || time < best.time)) {
+      best = { time, frames, pen };
       save(key(), best);
     }
-    lastLap = valid ? fmt(time) : "Track limits";
+    lastLap = fmt(time) + plus(pen);
     lapStart = elapsed;
     lap++;
     frames = [];
-    valid = true;
     if (opt.race && lap > opt.laps) pause(true);
   }
 }
@@ -916,7 +935,7 @@ function map() {
   ctx.restore();
 }
 function delta() {
-  if (elapsed < 0 || opt.race || !best || !valid) return "";
+  if (elapsed < 0 || opt.race || !best) return "";
   let a = 0,
     b = best.frames.length - 1,
     dist = mod(p.s);
@@ -925,7 +944,8 @@ function delta() {
     if (best.frames[mid][0] < dist) a = mid + 1;
     else b = mid;
   }
-  let gap = elapsed - lapStart - a / 25;
+  let gap =
+    elapsed - lapStart + (board.me.pens[lap - 1] || 0) - a / 25 - (best.pen || 0);
   return "<br>Δ " + (gap >= 0 ? "+" : "") + gap.toFixed(2) + " s";
 }
 // Keep the instruments mounted so live telemetry only updates changed values.
@@ -937,6 +957,10 @@ function updateBroadcast() {
       <div class="stat">Personal best<b id="pbTime"></b></div>
       <div class="stat">Previous<b id="prevTime"></b></div>
       <div id="raceAlert"></div>`;
+    // Drop the tower below the alert, however many lines it wraps to.
+    new ResizeObserver(() =>
+      $("hud").style.setProperty("--alert", $("raceAlert").offsetHeight + "px"),
+    ).observe($("raceAlert"));
     $("liveClock").innerHTML = `
       <div id="bands"><div>S1</div><div>S2</div><div>S3</div></div>
       <div class="clockFace"><div id="trackName"></div><b id="lapClock"></b></div>
@@ -962,7 +986,7 @@ function updateBroadcast() {
   set("lapCount", "LAP "+(opt.race ? Math.min(lap,opt.laps)+" / "+opt.laps : lap));
   set("pbTime", best ? fmt(best.time) : "—");
   set("prevTime", lastLap || "—");
-  set("raceAlert", [!valid && "LAP INVALID", p.damage && "WING DAMAGE", perf && fps+" FPS"].filter(Boolean).join(" · "));
+  set("raceAlert", [verdict(0) || penTag(board.me.penalty), p.damage && "WING DAMAGE", perf && fps+" FPS"].filter(Boolean).join(" · "));
   set("trackName", venue.name);
   set("lapClock", fmt(Math.max(0,elapsed-lapStart)));
   set("lapMetres", "Lap distance");
@@ -1202,6 +1226,8 @@ function render(t: number, deltaTime: number) {
     $("hud").classList.toggle("broadcast", broadcast);
     if (broadcast) updateBroadcast();
     else {
+      // One line for track limits: the latest verdict, then the penalty total.
+      const flags = verdict(0) || penTag(board.me.penalty);
       $("timing").innerHTML =
         (opt.race ? "P" + rank() + " / " + (bots.length + 1) + "　" : "") +
         "LAP " +
@@ -1212,7 +1238,7 @@ function render(t: number, deltaTime: number) {
         "</b><br>" +
         (lastLap ? "LAST " + lastLap : best ? "BEST " + fmt(best.time) : "") +
         delta() +
-        (!valid ? "<br>LAP INVALID" : "") +
+        (flags && "<br>" + flags) +
         (p.damage ? "<br>WING DAMAGE" : "") +
         (perf ? "<br>" + fps + " FPS" : "");
       $("dash").innerHTML =
@@ -1267,6 +1293,7 @@ function render(t: number, deltaTime: number) {
       1 +
       bots.filter((b) => b !== mate && b.s > second.s).length +
       Number(p.s >= second.s);
+    const flag = verdict(1) || penTag(driverOf(1).penalty);
     $("second").textContent =
       "HALE   P" +
       place +
@@ -1274,7 +1301,7 @@ function render(t: number, deltaTime: number) {
       Math.round(second.v * 3.6) +
       " KM/H   ·   L" +
       Math.min(opt.laps, 1 + Math.floor(Math.max(0, second.s) / L)) +
-      (secondValid ? "" : "   ·   OFF");
+      (flag && "   ·   " + flag);
   }
 }
 function syncRivals() {

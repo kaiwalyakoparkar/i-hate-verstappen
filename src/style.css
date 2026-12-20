@@ -2244,7 +2244,7 @@ footer {
 .broadcast .stat {border-top:1px solid #ffffff38;color:#ced2dc;padding:.52em .84em;font-size:.88em}
 .broadcast .stat b {color:white}
 .broadcast #raceAlert:not(:empty) {padding:.42em .75em;color:#ffca75;background:#211a18}
-.broadcast #tower {top:calc(2.8% + 10.15em);left:2.1%;width:17em;transform:none}
+.broadcast #tower {top:calc(2.8% + 10.15em + var(--alert,0px));left:2.1%;width:17em;transform:none}
 .broadcast #tower .sectors {display:none}
 .broadcast #tower .entry {font-size:.87em;padding:.42em .72em;text-transform:none}
 .broadcast #tower .own {background:#ff8627}

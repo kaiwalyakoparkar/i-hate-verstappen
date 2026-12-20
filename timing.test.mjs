@@ -8,59 +8,86 @@ test("timing rolls milliseconds into the following minute", () => {
   assert.equal(stamp(59.9996), "1:00.000");
   assert.equal(stamp(Infinity), "—");
 });
-test("invalid lap on a line crossing cannot replace a valid best", () => {
+test("track limits warn twice, then each excursion adds three seconds to its lap", () => {
   const board = new Timing();
-  board.sample(0, 0, [{ s: 8 }], true);
-  board.sample(90, L, [{ s: L + 5 }], true);
-  board.sample(170, 2 * L + 0.1, [{ s: 2 * L + 7 }], false);
-  assert.equal(board.invalid.has(1), true);
-  assert.equal(board.invalid.has(2), false);
-  assert.ok(Number.isNaN(board.me.last));
-  close(board.me.best, 90);
-  assert.match(board.report(), /Invalid<\/td><td>1:30.000/);
-  board.sample(254, 3 * L, [], true);
-  close(board.me.last, 254 - board.me.splits[5]);
-  close(board.me.best, board.me.last);
+  board.sample(0, 0, [{ s: 8 }]);
+  assert.equal(board.limits(), "TRACK LIMITS · WARNING 1/2");
+  assert.equal(board.limits(), "TRACK LIMITS · WARNING 2/2");
+  board.sample(90, L, [{ s: L + 5 }]);
+  close(board.me.last, 90);
+  assert.equal(board.limits(), "+3s PENALTY");
+  board.sample(170, 2 * L, [{ s: 2 * L + 7 }]);
+  close(board.me.last, 83);
+  close(board.me.best, 83);
+  assert.equal(board.me.penalty, 3);
+  assert.match(board.report(), /1:23.000 \(\+3s\)/);
+  assert.match(board.report(), /Morris · PEN \+3s/);
+  assert.match(board.tower(), /PEN \+3s/);
+  assert.doesNotMatch(board.report(), /Invalid/);
 });
-test("reversing across the line never invalidates the preceding lap", () => {
+test("a penalty on the step that crosses the line belongs to the lap it ends", () => {
   const board = new Timing();
-  board.sample(90, L + 1, [], true);
-  board.sample(91, L - 2, [], false);
-  board.sample(93, L + 2, [], false);
+  board.limits();
+  board.limits();
+  board.sample(80, L - 1, []);
+  board.limits();
+  board.sample(81, L + 1, []);
+  close(board.me.last, 83.5);
+  board.sample(82, L - 2, []);
+  board.limits();
+  board.sample(84, L + 2, []);
   assert.equal(board.me.completed, 1);
-  assert.deepEqual([...board.invalid], [1]);
-  assert.ok(Number.isFinite(board.me.best));
+  assert.deepEqual(board.me.pens, [3, 3]);
+  close(board.me.last, 83.5);
+});
+test("a penalised finisher drops behind cars that trail by less than the penalty", () => {
+  const b = new Timing(1);
+  b.sample(0, 0, [{ s: 8 }, { s: 16 }]);
+  for (let k = 0; k < 3; k++) b.limits();
+  b.sample(85, L - 50, [{ s: L - 80 }, { s: L - 140 }]);
+  b.sample(88, L - 20, [{ s: L - 40 }, { s: L - 90 }]);
+  b.sample(90, L, [{ s: L - 20 }, { s: L - 50 }]);
+  assert.deepEqual(b.rows.map((r) => r.name), ["Marin", "Morris", "Varga"]);
+  assert.equal(b.interval(b.rows[0]), "1.00s");
+  assert.equal(b.interval(b.rows[2]), "2.00s");
+  // The same rule settles a versus duel when the rival car is penalised.
+  const duel = new Timing(1);
+  duel.sample(0, 0, [{ s: 0 }]);
+  for (let k = 0; k < 3; k++) duel.limits(duel.all[1]);
+  duel.sample(88, L - 20, [{ s: L - 10 }]);
+  duel.sample(90, L - 5, [{ s: L }]);
+  assert.deepEqual(duel.rows.map((r) => r.name), ["Morris", "Marin"]);
 });
 test("timing gaps interpolate without five metre quantisation or frozen stopped cars", () => {
   const b = new Timing();
-  b.sample(0, 0, [{ s: 8 }], true);
+  b.sample(0, 0, [{ s: 8 }]);
   assert.equal(b.interval(b.rows[0]), "8 m");
-  b.sample(1, 9, [{ s: 18 }], true);
+  b.sample(1, 9, [{ s: 18 }]);
   close(b.gap, 0.9);
-  b.sample(4, 9, [{ s: 18 }], true);
+  b.sample(4, 9, [{ s: 18 }]);
   close(b.gap, 3.9);
-  b.sample(5, 23, [{ s: 28 }], true);
+  b.sample(5, 23, [{ s: 28 }]);
   close(b.gap, 0.5);
-  b.sample(6, 33, [{ s: 33 }], true);
+  b.sample(6, 33, [{ s: 33 }]);
   close(b.diff(b.all[1]), 0);
 });
 test("lapped drivers show lap counts instead of an incorrect radio gap", () => {
   const b = new Timing();
-  b.sample(0, 0, [{ s: 8 }], true);
-  b.sample(100, 10, [{ s: L + 15 }], true);
+  b.sample(0, 0, [{ s: 8 }]);
+  b.sample(100, 10, [{ s: L + 15 }]);
   assert.ok(Number.isNaN(b.gap));
   assert.equal(b.interval(b.all[1]), "1 lap");
-  b.sample(200, 10, [{ s: 2 * L + 30 }], true);
+  b.sample(200, 10, [{ s: 2 * L + 30 }]);
   assert.equal(b.interval(b.all[1]), "2 laps");
 });
 test("finish order and gaps use the flag, not distance after the line", () => {
   const b = new Timing();
-  b.sample(0, 0, [{ s: 8 }, { s: 16 }], true);
-  b.sample(90, L, [{ s: L + 90 }, { s: L + 150 }], true);
-  b.sample(180, 2 * L, [{ s: 2 * L + 100 }, { s: 2 * L + 250 }], true);
-  b.sample(265, 3 * L - 155, [{ s: 3 * L - 78 }, { s: 3 * L }], true);
-  b.sample(267, 3 * L - 70, [{ s: 3 * L }, { s: 3 * L }], true);
-  b.sample(270, 3 * L + 0.01, [{ s: 3 * L }, { s: 3 * L }], true);
+  b.sample(0, 0, [{ s: 8 }, { s: 16 }]);
+  b.sample(90, L, [{ s: L + 90 }, { s: L + 150 }]);
+  b.sample(180, 2 * L, [{ s: 2 * L + 100 }, { s: 2 * L + 250 }]);
+  b.sample(265, 3 * L - 155, [{ s: 3 * L - 78 }, { s: 3 * L }]);
+  b.sample(267, 3 * L - 70, [{ s: 3 * L }, { s: 3 * L }]);
+  b.sample(270, 3 * L + 0.01, [{ s: 3 * L }, { s: 3 * L }]);
   assert.deepEqual(
     b.rows.map((r) => r.name),
     ["Varga", "Marin", "Morris"],
@@ -73,7 +100,7 @@ import { botColors, teamStandings } from "./src/grid.ts";
 test("all ten team totals follow current positions and car colors", () => {
   const board = new Timing();
   const cars = botColors.map((_, i) => ({ s: (i + 1) * 8 }));
-  board.sample(0, 0, cars, true);
+  board.sample(0, 0, cars);
   assert.equal(botColors.length, 19);
   assert.deepEqual(
     board.all.slice(1).map((d) => d.team.color),
@@ -90,7 +117,7 @@ test("all ten team totals follow current positions and car colors", () => {
     101,
   );
   assert.equal(standings.find((r) => r.team === board.me.team).points, 12);
-  board.sample(3, 200, cars, true);
+  board.sample(3, 200, cars);
   const lead = teamStandings(board.rows)[0];
   assert.equal(lead.team, board.me.team);
   assert.equal(lead.points, 35);
@@ -99,9 +126,9 @@ test("all ten team totals follow current positions and car colors", () => {
 test("one and five lap grids classify on their selected final lap", () => {
   for (const laps of [1, 5]) {
     const b = new Timing(laps);
-    b.sample(0, 0, [{ s: 8 }], true);
+    b.sample(0, 0, [{ s: 8 }]);
     for (let j = 1; j <= laps; j++)
-      b.sample(90 * j, L * j, [{ s: L * j + 20 }], true);
+      b.sample(90 * j, L * j, [{ s: L * j + 20 }]);
     assert.equal(b.rows[0].name, "Marin");
     assert.equal(b.me.completed, laps);
     assert.match(b.report(), /Race points/);

@@ -9,6 +9,11 @@ export function stamp(s: number) {
     ((ms % 60000) / 1000).toFixed(3).padStart(6, "0")
   );
 }
+// Track limits: the first WARNINGS excursions of a session warn, each later one costs PENALTY seconds.
+export const WARNINGS = 2,
+  PENALTY = 3;
+export const penTag = (s: number) => (s ? "PEN +" + s + "s" : "");
+export const plus = (s: number) => (s ? " (+" + s + "s)" : "");
 class Driver {
   name: string;
   team: typeof playerEntry.team;
@@ -18,9 +23,15 @@ class Driver {
   times: number[] = [];
   private positions: number[] = [];
   private arrivals: number[] = [];
-  private lastInvalid = false;
+  private lastPen = 0;
   get previous() {
-    return this.lastInvalid ? "Invalid" : stamp(this.last);
+    return stamp(this.last) + plus(this.lastPen);
+  }
+  // Excursions so far, and penalty seconds by the lap they were earned on.
+  offs = 0;
+  pens: number[] = [];
+  get penalty() {
+    return this.pens.reduce((a, b) => a + b, 0);
   }
   // Find the last forward crossing of the trailing car's current position.
   // Keep both ends of a stop, so waiting time is never spread over the next straight.
@@ -46,7 +57,7 @@ class Driver {
     this.name = name;
     this.index = index;
   }
-  sample(distance: number, t: number, invalid?: Set<number>) {
+  sample(distance: number, t: number) {
     const a = this.positions,
       arrivals = this.arrivals;
     if (!a.length && t > 0.01) {
@@ -79,9 +90,9 @@ class Driver {
         this.splits.push(end);
         if (this.splits.length % 3 === 0) {
           this.completed++;
-          this.lastInvalid = invalid?.has(this.completed - 1) ?? false;
-          this.last = this.lastInvalid ? NaN : end - (this.splits.at(-4) || 0);
-          if (!this.lastInvalid) this.best = Math.min(this.last, this.best);
+          this.lastPen = this.pens[this.completed - 1] || 0;
+          this.last = end - (this.splits.at(-4) || 0) + this.lastPen;
+          this.best = Math.min(this.last, this.best);
         }
       }
     }
@@ -112,12 +123,18 @@ export class Timing {
   intervals: number[] = [];
   ahead = "";
   gap = NaN;
-  invalid = new Set<number>();
-  sample(t: number, s: number, bots: { s: number }[], valid: boolean) {
-    // The validity flag belongs to the lap in progress before this step,
-    // including a crossing that overshoots the line or a reverse manoeuvre.
-    if (!valid) this.invalid.add(this.me.completed);
-    this.me.sample(s, t, this.invalid);
+  // One excursion beyond track limits. A penalty belongs to the lap in progress,
+  // so one earned on the step that crosses the line counts for the lap it ends.
+  limits(d = this.me) {
+    if (++d.offs <= WARNINGS) return `TRACK LIMITS · WARNING ${d.offs}/${WARNINGS}`;
+    d.pens[d.completed] = (d.pens[d.completed] || 0) + PENALTY;
+    return `+${PENALTY}s PENALTY`;
+  }
+  end(d: Driver) {
+    return d.splits[this.laps * 3 - 1] + d.penalty;
+  }
+  sample(t: number, s: number, bots: { s: number }[]) {
+    this.me.sample(s, t);
     bots.forEach((b, i) => {
       const driver = this.all[i + 1];
       if (driver.completed < this.laps) driver.sample(b.s, t);
@@ -126,9 +143,21 @@ export class Timing {
       .slice(0, bots.length + 1)
       .sort((a, b) =>
         a.completed >= this.laps && b.completed >= this.laps
-          ? a.splits[this.laps * 3 - 1] - b.splits[this.laps * 3 - 1]
+          ? this.end(a) - this.end(b)
           : b.distance - a.distance,
       );
+    // A penalised finisher drops behind cars still running that trail by less than the penalty.
+    for (let i = this.rows.length - 2; i >= 0; i--)
+      for (let j = i; j + 1 < this.rows.length; j++) {
+        const [a, b] = [this.rows[j], this.rows[j + 1]];
+        if (
+          a.completed < this.laps ||
+          b.completed >= this.laps ||
+          !(b.t - a.crossing(b.distance) + b.penalty < a.penalty)
+        )
+          break;
+        [this.rows[j], this.rows[j + 1]] = [b, a];
+      }
     const pos = this.rows.indexOf(this.me);
     const prev = this.rows[pos - 1];
     this.ahead = prev?.name || "";
@@ -140,14 +169,16 @@ export class Timing {
   }
   diff(other: Driver) {
     if (this.me.completed >= this.laps && other.completed >= this.laps)
-      return Math.abs(
-        this.me.splits[this.laps * 3 - 1] - other.splits[this.laps * 3 - 1],
-      );
+      return Math.abs(this.end(this.me) - this.end(other));
     const leading = other.distance > this.me.distance ? other : this.me;
     const behind = leading === this.me ? other : this.me;
     if (leading.distance === behind.distance) return 0;
     if (leading.distance - behind.distance >= L) return NaN;
-    return Math.max(0, behind.t - leading.crossing(behind.distance));
+    const gap = Math.max(0, behind.t - leading.crossing(behind.distance));
+    // Once the leader has taken the flag, the gap is the classified one.
+    return leading.completed >= this.laps
+      ? Math.abs(gap + behind.penalty - leading.penalty)
+      : gap;
   }
   interval(other: Driver) {
     if (other === this.me) return "YOU";
@@ -191,7 +222,7 @@ export class Timing {
               r.name +
               "<span>" +
               (r === this.me
-                ? "YOU"
+                ? penTag(r.penalty) || "YOU"
                 : (i < pos ? "↑ " : "↓ ") + this.interval(r)) +
               "</span></div>",
         )
@@ -261,7 +292,7 @@ export class Timing {
               (r === this.me ? "own" : "") +
               '"><td>' +
               (i + 1) +
-              `</td><td style="text-align:left;border-left:4px solid ${r.team.css}">${r.name}<br><small style="opacity:.8">${r.team.name}</small></td><td>` +
+              `</td><td style="text-align:left;border-left:4px solid ${r.team.css}">${r.name}${r.penalty ? " · " + penTag(r.penalty) : ""}<br><small style="opacity:.8">${r.team.name}</small></td><td>` +
               racePoints(i + 1) +
               "</td><td>" +
               (r === this.me
@@ -295,7 +326,7 @@ export class Timing {
           this.me.completed +
             Number(
               this.me.distance > this.me.completed * L + 1 ||
-                this.invalid.has(this.me.completed),
+                this.me.pens[this.me.completed] > 0,
             ),
         ),
       },
@@ -318,7 +349,8 @@ export class Timing {
             )
             .join("") +
           "<td>" +
-          (this.invalid.has(i) ? "Invalid" : stamp(total)) +
+          stamp(total + (this.me.pens[i] || 0)) +
+          plus(this.me.pens[i]) +
           "</td></tr>"
         );
       },
