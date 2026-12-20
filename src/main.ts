@@ -7,6 +7,7 @@ import { botColors, botEntries, playerEntry, playerNumber, teams } from "./grid"
 import * as net from "./online";
 import { venue } from "./courses";
 import { Timing } from "./timing";
+import { rivals, drive, seeded, type Field } from "./rivals";
 import { trails, clearTrails } from "./trails";
 import { RaceAudio } from "./audio";
 import {
@@ -379,6 +380,7 @@ function useCar(team: string) {
   player.visible = true;
   player.userData.fit(opt.tyre, opt.spokes);
 }
+let field: Field;
 function start() {
   telemetry.reset(opt, venue.name);
   const view = opt.online ? net.room.view : null,
@@ -422,10 +424,12 @@ function start() {
   line.visible = opt.line;
   p = new Car();
   if (opt.race) p.d = me ? lane(me.id) : 2.6;
+  // A fresh seed deals new personalities and tactics every race.
+  field = rivals(bots.length, seeded((Math.random() * 2 ** 32) >>> 0), bends, speeds, opt.laps * L);
   bots.forEach((b, i) => {
     b.s = view ? 0 : (i + 1) * 8;
     b.braking = false;
-    b.lateralSpeed = 0;
+    b.lateralSpeed = b.yaw = 0;
     b.d = view ? lane(b.id!) : i % 2 ? 2.6 : -2.6;
     b.v = 0;
     b.g.visible = opt.race;
@@ -769,27 +773,7 @@ function tick(u: any) {
       if (gap > 0 && gap < 34 && Math.abs(b.d - p.d) < 2)
         draft = Math.max(draft, 1 - gap / 34);
       if (opt.online || (opt.split && b === mate)) continue;
-      let dest =
-        Math.abs(gap) < 14
-          ? p.d > 0
-            ? -3
-            : 3
-          : Math.sin(i * 23 + b.s * 0.004) * 3.4;
-      let target = speeds[Math.floor(mod(b.s))] * (0.72 + 0.011 * i) * opt.pace;
-      for (const a of bots) {
-        if (a === b || a.s >= finish) continue;
-        const lead = raceGap(a.s - b.s, L);
-        if (lead > 0 && lead < 9 && Math.abs(a.d - b.d) < 2.2) {
-          dest = a.d > 0 ? -4 : 4;
-          target = Math.min(target, a.v * 0.94);
-        }
-      }
-      const laneChange = clamp((dest - b.d) / dt, -3, 3);
-      b.lateralSpeed = laneChange + ((b.lateralSpeed ?? 0) - laneChange) * 0.97;
-      b.d = clamp(b.d + dt * b.lateralSpeed, -21.84, 21.84);
-      b.braking = target < b.v - 1;
-      b.v += clamp(target - b.v, -dt * 25, dt * (8 + i * 0.21));
-      b.s += dt * b.v;
+      drive(field, i, b, p, bots, opt.pace);
       if (b.s >= finish) {
         b.s = finish;
         b.g.visible = false;
